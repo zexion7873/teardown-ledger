@@ -30,7 +30,7 @@ const armed = atom({ plugin: 'teardown-ledger', key: 'armed' } as const, false, 
 
 // A heredoc's body is its program's input: an `&` in it is Python's or awk's, not a shell job.
 const BODY = '\0'
-const HEREDOC = /((?<!<)<<-?\s*(['"]?)(\w+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
+const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
 
 const mask = (s: string) =>
   s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, BODY)).replace(QUOTED, q => '_'.repeat(q.length))

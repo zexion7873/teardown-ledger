@@ -1092,3 +1092,10 @@ test('a silent check inside a one-line group or function, or a subshell after &&
   await call($, sh("awk '{ print $1 }' pids.txt; xargs -I {} echo {} < pids.txt; (cd web && npm run stop); pgrep -f 'npm run watch'", SILENT))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a heredoc opened with a backslashed or hyphenated word has its body left unread too', async ($, on) => {
+  const sh = engine(on, [SEEDED[2]])
+  await call($, sh("cat > c.sh <<\\EOF\npgrep -f 'npm run watch'\ntmux new-session -d -s probe\nEOF"))
+  await call($, sh("cat > c.sh <<'END-SH'\npgrep -f 'npm run watch'\nnode x.js &\nEND-SH"))
+  expect(await listed($)).toEqual(['npm run watch'])
+})
