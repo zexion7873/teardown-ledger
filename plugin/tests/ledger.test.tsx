@@ -1493,3 +1493,10 @@ test('an echo of the pid that is captured, piped on, placed before the job or gl
   await call($, sh(`node api.js > /tmp/api.log 2>&1 & echo $! | tee /tmp/api.pid > /dev/null; sleep 1; ${code}`, { out: '200' }))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'node server\\.js'", "pgrep -f 'npm run dev'", "pgrep -f 'node worker\\.js'", "pgrep -f 'node api\\.js'"])
 })
+
+test('the pid is kept where a tee prints it on, and where the variable a capture filled is echoed', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('nohup npm start > /dev/null 2>&1 & echo $! | tee /tmp/server.pid', { out: '5101' }))
+  await call($, sh('PID=$(nohup npm run watch > /tmp/w.log 2>&1 & echo $!); echo $PID', { out: '5151' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 5101', 'ps -p 5151'])
+})

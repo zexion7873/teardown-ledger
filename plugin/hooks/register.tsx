@@ -142,16 +142,19 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     if (p !== undefined) job(p, part)
   }
   // The pid is what the command's own `echo $!` printed: sent to a file or labelled, `$!` prints no bare number.
-  const held = /\b(\w+)="?\$\{?!\}?"?/.exec(command)?.[1] ?? '!'
-  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?\\)?$`).test(p.text))
+  // `VAR=$(job & echo $!)` prints nothing itself: the pid shows only where VAR is echoed afterwards.
+  const kept = /\b(\w+)=\$\([^)]*\becho\s+"?\$\{?!\}?"?\s*\)/.exec(command)?.[1]
+  const held = kept ?? /\b(\w+)="?\$\{?!\}?"?/.exec(command)?.[1] ?? '!'
+  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:${kept === undefined ? '!|' : ''}${held})\\}?"?\\)?$`).test(p.text))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
   const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || p.after === '|' || SETUP.test(p.text) || QUIET.test(mask(p.text)) || WORDS.test(p.text))
   const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
   // zsh prints 0 for `$!` when the job was started inside a subshell that has closed.
-  // Captured by `$(`, piped on, standing before the job or behind a label with no line break, the echo puts no pid on a line of its own.
-  const isShown = echo > (only?.part ?? -1) && parts[echo]?.after !== '|' && !/\$\([^)]*\becho\s+"?\$\{?!/.test(command) && !parts.slice(0, echo).some(p => GLUES.test(p.text))
+  // Captured by `$(`, piped into anything but a tee that prints, standing before the job or behind a label with no line break, the echo puts no pid on a line of its own.
+  const isOn = parts[echo]?.after !== '|' || /^tee\s(?!.*>)/.test(parts[echo + 1]?.text ?? '')
+  const isShown = echo > (only?.part ?? -1) && isOn && (kept !== undefined || !/\$\([^)]*\becho\s+"?\$\{?!/.test(command)) && !parts.slice(0, echo).some(p => GLUES.test(p.text))
   if (only !== undefined && jobs.length === 1 && pid !== undefined && pid !== '0' && isShown) only.pid = pid
   return [...jobs, ...found]
 }
