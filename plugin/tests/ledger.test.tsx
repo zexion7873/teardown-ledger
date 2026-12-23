@@ -1293,3 +1293,14 @@ test('a pgrep that finds only pids already listed settles the entries of that te
   await call($, sh("pgrep -fl 'node|npm'", { out: '5102 npm run dev\n7777 node server.js' }))
   expect(await listed($, 'check')).toEqual(['ps -p 5102', "pgrep -f 'node server\\.js'"])
 })
+
+test('a label printed with no line break before a check hides its answer, so the check settles nothing', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("printf 'watch pid: '; pgrep -f 'npm run watch'", { out: 'watch pid: 5001' }))
+  await call($, sh('echo -n "port 5173 held by: "; lsof -ti:5173', { out: 'port 5173 held by: 5001' }))
+  await call($, sh("printf 'listening: '; lsof -i :5173", { out: 'listening: COMMAND  PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\nnode    4242 kevin  21u  IPv6    0x1      0t0  TCP *:5173 (LISTEN)' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+
+  await call($, sh("printf 'checking\\n'; pgrep -f 'npm run watch'", { fail: 'Exit code 1\nchecking' }))
+  expect(await listed($)).toEqual(['npm run dev'])
+})
