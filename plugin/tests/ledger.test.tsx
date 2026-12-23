@@ -1072,3 +1072,10 @@ test('another tool the shell could not find does not void a check that ran', asy
   await call($, sh('timeout 5 true; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: command not found: timeout' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a check with its errors hidden whose tool was not found gives no receipt', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("pgrep -f 'npm run watch' 2>/dev/null", { fail: 'Exit code 127' }))
+  await call($, sh('lsof -i :5173 2>/dev/null', { fail: 'Exit code 127' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+})
