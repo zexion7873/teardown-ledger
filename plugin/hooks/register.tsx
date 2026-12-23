@@ -84,8 +84,10 @@ const split = (command: string): Part[] => {
 const SET = String.raw`\w+=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*`
 const LEAD = new RegExp(`^(?:(?:${SET}|nohup|exec|setsid)\\s+)+`)
 const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
-// Prints no number of its own: nothing at all, or only into a file.
-const QUIET = /^(?:sleep|disown|(?:xargs\s+)?kill|pkill|rm|mkdir|touch|true|:)(?:\s|$)|\s(?:1?>>?|&>)\s*[^&\s]/
+// Prints no number of its own: nothing at all, only into a file or a variable, or a path or a version.
+const QUIET = /^(?:sleep|disown|(?:xargs\s+)?kill|pkill|rm|mkdir|touch|true|:|cp|mv|chmod|unset|trap|exit|pwd|test|\[\[?|for|fi|done)(?:\s|$)|^\w+=\$\([^()]*\)$|^\S+\s+(?:--version|-[vV])$|\s(?:1?>>?|&>)\s*[^&\s]/
+// The word that opens or carries on a block: `then echo busy` prints what `echo busy` prints.
+const BLOCK = /^(?:[({!\s]|(?:if|then|elif|else|while|until|do)\s)+/
 // One line of plain words: text with a letter or a sign in it, and nothing the shell fills in.
 const GLUES = /^(?:(?:echo|print)\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/
 const WORDS = /^echo\s+(?!-)[^$`\\\n]*[^\s\d$`\\'"][^$`\\\n]*$/
@@ -151,7 +153,15 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   const echo = parts.findIndex(p => said.test(p.text) || (file !== undefined && p.text === `cat ${file}`))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
-  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || p.after === '|' || SETUP.test(p.text) || QUIET.test(mask(p.text)) || WORDS.test(p.text))
+  // A list that ends in `&` runs in the background whole: what `build && serve &` prints comes after the echo.
+  const isJob = (at: number) => parts.slice(at).find(p => !['&&', '||', '|'].includes(p.after))?.after === '&'
+  // The folder mktemp made is echoed as its path.
+  const temp = /\b(\w+)=["']?\$\(mktemp\b/.exec(command)?.[1]
+  const isPath = (text: string) => temp !== undefined && new RegExp(`^echo\\s+[^$\`\\\\\\n]*\\$\\{?${temp}\\}?[^$\`\\\\\\n]*$`).test(text)
+  const isFirst = parts.slice(0, Math.max(echo, 0)).every((p, at) => {
+    const text = p.text.replace(BLOCK, '')
+    return isJob(at) || p.after === '|' || SETUP.test(text) || QUIET.test(mask(text)) || WORDS.test(text) || isPath(text)
+  })
   const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
   // zsh prints 0 for `$!` when the job was started inside a subshell that has closed.

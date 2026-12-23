@@ -1542,3 +1542,21 @@ test('a heredoc is one still where its opening line holds a whole string with a 
   await call($, sh(`cd "$(git rev-parse --show-toplevel)" && cat > s.js <<'EOF'\nconsole.log(5 & 3)\nEOF\nnode s.js > n.log 2>&1 &\necho $!; sleep 1; ${code}`, { out: '75562\n200' }))
   expect(await listed($, 'check')).toEqual(['ps -p 75562'])
 })
+
+test('a command before the job that prints nothing, a path or a version, or runs in the background with it, leaves the echoed pid the first number', async ($, on) => {
+  const sh = engine(on)
+  const code = "curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000"
+  await call($, sh(`cp .env.example .env\nnode a.js > a.log 2>&1 &\necho $!\nsleep 1\n${code}`, { out: '56599\n200' }))
+  await call($, sh(`npm run build &&\nnode b.js > b.log 2>&1 &\necho $!\nsleep 1\n${code}`, { out: '56600\n200' }))
+  await call($, sh(`git --version; node c.js > c.log 2>&1 & echo $!; sleep 1; ${code}`, { out: 'git version 2.50.1\n56601\n200' }))
+  await call($, sh(`pwd; node d.js > d.log 2>&1 & echo $!; sleep 1; ${code}`, { out: '/repo\n56602\n200' }))
+  await call($, sh(`[ -f e.log ] && rm e.log\nif lsof -ti :3000 >/dev/null; then echo busy; exit 1; fi\nnode e.js > e.log 2>&1 &\necho $!\nsleep 1\n${code}`, { out: '56603\n200' }))
+  await call($, sh(`cp a.txt b.txt; wc -l < a.txt; node f.js > f.log 2>&1 & echo $!; sleep 1; ${code}`, { out: '      12\n56604\n200' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 56599', 'ps -p 56600', 'ps -p 56601', 'ps -p 56602', 'ps -p 56603', "pgrep -f 'node f\\.js'"])
+})
+
+test('the path of a folder mktemp made, echoed before the job, is no number: the echoed pid is still the first', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("D=$(mktemp -d /tmp/tlw.XXXXXX); echo $D; cd $D; python3 /tmp/srv.py > log 2>&1 & echo $!; sleep 1; curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000", { out: '/tmp/tlw.FnJa8F\n87981\n200' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 87981', "ls -d '/tmp/tlw.FnJa8F'"])
+})
