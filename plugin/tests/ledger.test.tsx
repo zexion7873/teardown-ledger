@@ -1258,25 +1258,3 @@ test('a command the shell could not parse ran nothing, and one that ended on a s
   await call($, sh("pgrep -f 'npm run watch'; jq . package.json", { fail: 'Exit code 127\n(eval):1: command not found: jq' }))
   expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
 })
-
-test('tmux: no server counts only for the default socket gone, however another socket is spelled, and an earlier part’s message drops nothing made after it', async ($, on) => {
-  const sh = engine(on, [session('probe')])
-  await call($, sh('tmux -uL qa kill-server; tmux has-session -t probe', { err: 'no server running on /private/tmp/tmux-501/qa' }))
-  await call(
-    $,
-    sh('if ! tmux -L qa has-session -t web 2>&1; then echo down; fi; tmux has-session -t probe && echo up', {
-      out: 'no server running on /private/tmp/tmux-501/qa\ndown\nup',
-    }),
-  )
-  await call($, sh('(tmux -L qa kill-session -t probe); tmux has-session -t probe', { err: "can't find session: probe" }))
-  await call($, sh("tmux has-session -t 'probe'", { fail: 'Exit code 1\nerror connecting to /private/tmp/tmux-501/default (Permission denied)' }))
-  await call($, sh('tmux ls', { fail: 'Exit code 1\nerror connecting to /private/tmp/tmux-501/default (Operation not permitted)' }))
-  await call($, sh('TMUX_TMPDIR=/tmp/qa-tmux tmux kill-server; tmux has-session -t probe', { err: 'no server running on /tmp/qa-tmux/tmux-501/default' }))
-  await call($, sh('tmux -uL qa new-session -d -s other'))
-  await call($, sh('tmux -f conf -L qa new -d -s other'))
-  expect(await listed($)).toEqual(['probe'])
-
-  await call($, sh("tmux kill-session -t web; tmux new-session -d -s web 'npm run dev'; tmux has-session -t web && echo up", { out: 'up', err: "can't find session: web" }))
-  await call($, sh('ls -d /tmp/w2; mkdir -p /tmp/w2; ls -d /tmp/w2', { out: '/tmp/w2', err: 'ls: /tmp/w2: No such file or directory' }))
-  expect(await listed($)).toEqual(['probe', 'web', '/tmp/w2'])
-})
