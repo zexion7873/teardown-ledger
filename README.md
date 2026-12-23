@@ -226,7 +226,9 @@ so an empty ledger does not prove a clean machine.
   app's own preview server, a daemon that forks by itself, a command typed into
   a terminal by hand, a `mktemp -d` whose path is never printed.
 - A temp folder removed outside a session (by hand, by a reboot's cleanup)
-  leaves the count at the next Bash call or session start, not at once.
+  leaves the count at the next Bash call or session start, not at once. One
+  folder printed under both of macOS's spellings (`/tmp/x` by `mktemp`,
+  `/private/tmp/x` by `pwd -P` or git) is two entries until it is removed.
 - A background command that ends by itself stays until a check or a Dismiss
   clears it. A background task reported as completed is not a receipt: the
   shell of `server & echo $!` completes while the server lives.
