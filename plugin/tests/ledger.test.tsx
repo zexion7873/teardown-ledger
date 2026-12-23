@@ -1448,3 +1448,9 @@ test('a job is named by its command: not by the keyword it stands behind, nor by
   await call($, sh('for p in 3001 3002; do node worker.js $p & done'))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'sleep 48'", "pgrep -f 'npm run dev'", "pgrep -f 'node worker\\.js \\$p'"])
 })
+
+test('tmux: a command that sets TMUX_TMPDIR in a statement of its own starts its session on another server, and records none', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('export TMUX_TMPDIR=/tmp/qa-tmux; mkdir -p /tmp/qa-tmux; tmux new-session -d -s probe'))
+  expect(await listed($)).toEqual(['/tmp/qa-tmux'])
+})
