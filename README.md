@@ -73,8 +73,8 @@ else settles only by the output of a check:
 `kill`, `pkill`, `tmux kill-session` and `rm` settle nothing. `pgrep` and `lsof`
 print nothing either way, so they count only where they must have run and kept
 their output: not after `&&` or `||`, not piped, not redirected (`2>/dev/null`
-and `2>&1` aside), and not on a call that never reached the shell. An
-`|| echo gone` after one is fine; the check ran first.
+and `2>&1` aside), not as a background task, and not on a call that never
+reached the shell. An `|| echo gone` after one is fine; the check ran first.
 
 ## Install
 

@@ -863,3 +863,10 @@ test('a check the shell could not find settles nothing, in zsh’s wording as in
   await call($, sh("pgrep -fl 'npm run watch'", { fail: 'Exit code 127\nbash: pgrep: command not found' }))
   expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
 })
+
+test('a check run as a background task has printed nothing yet, and settles nothing', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, { ...sh("pgrep -f 'npm run watch'", { task: 'b1' }), run_in_background: true })
+  await call($, sh('lsof -i :5173', { task: 'b2' }))
+  expect((await listed($)).filter(handle => handle.startsWith('npm'))).toEqual(['npm run dev', 'npm run watch'])
+})

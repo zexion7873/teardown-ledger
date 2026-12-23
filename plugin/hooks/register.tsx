@@ -215,7 +215,8 @@ export const register: Register = (on, options) => {
     const parts = split(e.command)
     const isBackground = e.run_in_background === true || (!ran.isError && ran.result.backgroundTaskId !== undefined)
     const drafts = spawned(e.command, parts, isBackground, lines)
-    const found = receipts(parts, lines)
+    // A background task hands back no output yet: its silence is not a check's.
+    const found = isBackground ? [] : receipts(parts, lines)
     if (drafts.length > 0 || found.length > 0) {
       const at = await $.clock.now()
       const cwd = await $.session.cwd()
