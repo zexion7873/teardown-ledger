@@ -50,13 +50,19 @@ network requests.
 
 A process also keeps its pid when the command starts one job and echoes `$!`
 on a line of its own: `echo $!`, or `PID=$!` and later `echo $PID`, in a
-subshell too. `echo $! | tee FILE`, `echo $! > FILE; cat FILE` and
-`PID=$(job & echo $!); echo $PID` print it the same way. The pid is the first
-bare number printed when nothing before that echo prints one (a job put in the
-background, `cd`, `sleep`, `kill`, a command whose output goes to a file, an
-`echo` of plain words), so a status code printed after it is not mistaken for
-it; behind a command that may print, a number counts only if it is the one
-bare number there is. No pid is kept where the echo puts none on a line of its
+subshell too. `echo $! | tee FILE`, `echo $! > FILE; cat FILE` (with `>>`, or
+`echo $PID > FILE`, as well) and `PID=$(job & echo $!); echo $PID` print it
+the same way. The pid is the first bare number printed when nothing before
+that echo prints one, so a status code printed after it is not mistaken for
+it. Known to print none: a job put in the background and what `&&` or `||`
+joins to it, `cd`, `sleep`, `kill`, `rm`, `cp`, `mv`, `chmod`, `unset`, `trap`,
+a `[ ]` test, a loop's or an `if`'s own words, a variable filled from `$( )`,
+`pwd`, `X --version`, a command whose output goes to a file, an `echo` that
+opens with plain words, and the `echo` of a folder `mktemp` made. Behind
+anything else (a build followed by `;`, `ls`, `lsof`, `git status`, an `echo`
+of a variable) a number counts only if it is the one bare number there is, so
+`wc -l < f` before the job does not pass its count off as the pid. No pid is
+kept where the echo puts none on a line of its
 own: sent to a file that is not printed back, captured by `$( )`, piped into
 anything but a `tee`, placed before the job, printed inside a label, or
 standing behind an `echo -n` or a `printf` with no closing line break. `0`,
@@ -88,7 +94,9 @@ The command is read much as the shell reads it. A comment is left out, so the
 `&` in `# build & test` starts no job and a check named in one settles
 nothing. Lines joined by a backslash are one command. A heredoc's body is not
 read where its delimiter is a plain word, quoted or not (`<<EOF`, `<<'END-SH'`,
-`<<\EOF`), inside a quoted `"$(cat <<'EOF' ... )"` as well: the `&` in
+`<<\EOF`), inside a quoted `"$(cat <<'EOF' ... )"` and behind another string
+on its line (`cd "$(git rev-parse --show-toplevel)" && python3 - <<'EOF'`) as
+well: the `&` in
 `python3 - <<'EOF'` is Python's, and a `tmux new-session` or a `pgrep` written
 into a script has not run. Whatever a `sh <<EOF` body starts is missed for the
 same reason. A command zsh could not parse (`parse error near`, `unmatched`)
@@ -121,9 +129,13 @@ block the shell may skip or whose output it may keep: an `if`, a loop, a
 `case`, a `{` group, a function body, a `( )` or `$( )` group. A check that
 stands outside every block of its command counts, before the block or after
 it, a block opened inside another included. An `|| echo gone` after one is
-fine; the check ran first. A command that holds a `case` with patterns written
-`stop)`, not `(stop)`, settles nothing by silence: the pattern's `)` cannot be
-told from a group's.
+fine; the check ran first. Two shapes settle nothing by silence, wherever the
+check stands. A command that holds a `case` with patterns written `stop)`, not
+`(stop)`: the pattern's `)` cannot be told from a group's. And a loop or an
+`if` written on one line inside a function or a `$( )`
+(`up() { for i in 1 2; do ...; done; }; up; lsof -i :3000`): its opening word
+is not the first of its part and goes uncounted. The same function written
+over several lines counts.
 
 Neither counts on a call that may not have reached it: one that never reached
 the shell, one zsh could not parse, one zsh stopped partway (`no matches
@@ -142,10 +154,12 @@ what it looked for, and settles nothing. `lsof`'s header is looked for
 anywhere on a line, and a `pgrep` that printed pids settles nothing while
 another line ends in a number glued to text.
 
-A `pgrep` in the command that started the job counts only if it saw that job:
-the pid the command echoed must show a second time, in the `pgrep`'s own
-output. Where it does not, the pattern does not match the process, and its
-silence about anything else says nothing.
+A `pgrep` in a command that started a job and echoed its pid counts only if it
+saw that job: the pid must show a second time, in the `pgrep`'s own output.
+Where it does not, the pattern does not match the process, and its silence
+about anything else says nothing. With no pid echoed there is nothing to
+compare: `python3 x.py & sleep 1; pgrep -f "python3 x.py"` prints nothing on
+macOS while the job lives, and the job is not listed.
 
 `ps` answers by its header, a line of column names that holds `PID`, so it
 counts after `&&` as well; with the header switched off (`-o pid=`), or with
@@ -240,9 +254,12 @@ so an empty ledger does not prove a clean machine.
   Echo `$!` when starting such a job: an entry with a pid is checked with
   `ps -p`.
 - A background task is named by its first part, so `pkill -f old; npm run dev`
-  run as one is listed under the `pkill`. A `( )` or `{ }` group put in the
-  background is listed under an empty name, a loop under `done`; only Dismiss
-  clears those.
+  run as one is listed under the `pkill`. A `{ ...; }` group put in the
+  background, and a `( )` group whose closing bracket stands on a line of its
+  own, is listed under an empty name, a loop under `done`. Started with
+  `echo $!` such an entry has a pid and `ps -p` settles it; with none, only
+  Dismiss clears it. `(cd app && npm run dev) > log 2>&1 &` on one line is
+  listed as `npm run dev`.
 - A dead process can stay listed where the output is ambiguous: a `ps` with
   no header, a pid echoed on a line of its own beside the `ps`, a check inside
   a block, behind a label, or in a command with a `case`. The next plain

@@ -40,7 +40,11 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   into a script is recorded, and a `pgrep` written into one settles an entry.
   Bodies are masked before quotes are: a quote in a body pairs with nothing,
   and without that order the string of `-m "$(cat <<'EOF'` closes inside its
-  own body and the body's `&` starts a job.
+  own body and the body's `&` starts a job. Whether a `<<` is quoted text is
+  read from every string and comment before it, not from its own line: read
+  from the line, the closing quote of `cd "$(git rev-parse --show-toplevel)"
+  && python3 - <<'EOF'` passes for an opening one and the body is read as
+  shell.
 - **A process is its text and its pid.** A job started again under another pid
   is a second entry: folded into the first, the old pid shown gone settled the
   live one. Dead ones add up until checked, so one `ps` settles every pid it
@@ -48,11 +52,19 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   pids settles the entry of that text that has none: without that, an entry
   with no pid could not be settled while a twin with one lived. One entry
   holding all its pids lost, for now: it changes the stored entry and the check
-  the pane shows.
+  the pane shows. The text is the command line `pgrep -f` will be asked for:
+  the job's own redirections go, a `<` inside `$( )` or a string stays. Cut
+  there too, `until [ "$(wc -l < f)" -ge 3 ]` is listed under a name no
+  process has, and the check the pane offers settles the running loop.
 - **The pid is what the command's own `echo $!` printed.** Counting printed
   numbers took a status code for it, and `ps -p 200` settles a live server.
-  It is the first number only when nothing before the echo can print one,
-  and it is taken only where that echo puts it on a line of its own. Captured,
+  It is the first number only when nothing before the echo can print one:
+  `QUIET` and `WORDS` list what cannot, and anything else can, because a
+  program unknown to them (`make build;`) may print a count first as
+  `wc -l < f` does. A list too short costs more than it looks: `cp
+  .env.example .env` before the start loses the pid, the entry is offered a
+  `pgrep` of the typed text, and that settles a live `python3 x.py`. The pid
+  is taken only where that echo puts it on a line of its own. Captured,
   piped on, placed before the job or glued to a label, the bare number printed
   is another command's: without that, `printf 'pid: '; job & echo $!; curl -w
   '%{http_code}\n'` gives the entry pid 200.
@@ -62,17 +74,20 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   dead process behind a script-shaped command could not be settled by it. A
   `case` is the exception: its pattern's `)` unbalances the count, and such a
   command settles nothing by silence. Telling that `)` from a group's needs a
-  case parser, which lost to keeping the entry until the next plain check.
+  case parser, which lost to keeping the entry until the next plain check. A
+  loop or an `if` opened past the first word of its part, as in the one-line
+  `up() { for ...; done; }`, goes uncounted the same way and voids the same.
 - **A silent check counts only on a call that reached it and kept its line.**
   A complaint of zsh's own, other than that one command could not be found or
   run, ended the call at that word; a check that ends a call that did not fail
   found something, whatever the output looks like, because output with no
   final line break (a `curl` body) hides the answer on its own line. Without
   either, a server that is listening is settled by the output that shows it.
-- **A `pgrep` that did not see the job its own command started is blind.** The
-  pid echoed must show again in the `pgrep`'s output; the text typed is not
-  always the process's command line (`python3 x.py` runs as `Python x.py` on
-  macOS).
+- **A `pgrep` that did not see the job its own command started and echoed is
+  blind.** The pid echoed must show again in the `pgrep`'s output; the text
+  typed is not always the process's command line (`python3 x.py` runs as
+  `Python x.py` on macOS). With no pid echoed there is nothing to compare, and
+  a silent `pgrep` drops the job its command has just started.
 - **A `ps` row is a line that opens with the pid, or holds it under a header
   of column names.** Taking any line that holds the pid lost: a failed `kill`
   names it, and the dead process stayed. Taking the `PID` column alone lost: an
