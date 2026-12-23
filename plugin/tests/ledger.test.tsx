@@ -1419,3 +1419,15 @@ test('a complaint of the shell that stops the command leaves a silent check afte
   await call($, sh('wc -l < /nope/in.txt; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: no such file or directory: /nope/in.txt' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a check that ends a call that did not fail found something, however its answer is glued to what stood before', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2], SEEDED[3]])
+  const rows = 'COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\nnode    12808 me   23u  IPv4 0x1      0t0  TCP localhost:5173 (LISTEN)'
+  await call($, sh('curl -s localhost:5173/health; lsof -i :5173', { out: `{"ok":true}${rows}` }))
+  await call($, sh("curl -s -o /dev/null -w '%{http_code}' localhost:5173/health; lsof -i :5173; echo checked", { out: `200${rows}\nchecked` }))
+  await call($, sh('cat .nvmrc; lsof -ti:5173', { out: 'v2012808' }))
+  await call($, sh('curl -s localhost:5173/health; pgrep -f "npm run watch"', { out: '{"ok":true}5001' }))
+  await call($, sh('print -n "pids: "; pgrep -f "npm run watch"; echo', { out: 'pids: 5001' }))
+  await call($, sh('ssh build-box tmux ls; tmux has-session -t probe', { err: 'no server running on /tmp/tmux-1000/default' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch', 'probe'])
+})

@@ -199,10 +199,13 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     // A check that prints nothing either way proves absence only where it must have run.
     const isPastExit = parts.slice(0, part).some(q => /^(?:(?:then|else|do|[{(!])\s*)*(?:exit|return)(?![\w-])/.test(q.text))
     // Text printed with no line break glues itself to the check's first line, and a pid or a header is read at a line's start.
-    const isGlued = parts.slice(0, part).some(q => /^(?:echo\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/.test(q.text))
+    const isGlued = parts.slice(0, part).some(q => /^(?:(?:echo|print)\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/.test(q.text))
     const isSure = isWhole && inside[part] === 0 && !isPastExit && !isGlued && ['', ';', '\n', '&'].includes(p.before)
     // 126 and up: a tool was not found or the shell was killed. With errors hidden, the code is all that says so.
     const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l) || (/^\(eval\):\d+: /.test(l) && !GOES_ON.test(l)))
+
+    // The call's status is its last command's: where the call did not fail, a check that ends it found what it looked for.
+    const isFound = part === parts.length - 1 && p.after === '' && !has(/^Exit code \d+$/)
 
     if (w[0] === 'pgrep') {
       const [pattern] = args
@@ -216,6 +219,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
       }
       const isMatch = (x: Thing) => x.kind === 'process' && re.test(x.handle)
       const alive = lines.flatMap(l => /^(\d+)(?:\s|$)/.exec(l)?.[1] ?? [])
+      if (isFound && alive.length === 0) return []
       // pgrep prints every match: when each is a pid already listed, an entry of that text with no pid has no process left.
       const isKnown = alive.every(pid => list.some(x => isMatch(x) && x.pid === pid))
       // A pgrep that sees the job this command started prints its pid a second time: once is the echo alone, and its silence says nothing.
@@ -235,13 +239,13 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     if (w[0] === 'lsof') {
       const port = w.map(x => /^(?:-[nPt]*i)?(?:tcp)?:(\d+)$/i.exec(x)?.[1]).find(x => x !== undefined)
       const isRead = w.slice(1).every(x => LSOF.test(x)) && flags.some(f => /^-[nPt]*i/.test(f))
-      if (port === undefined || !isRead || !isSure || isLost || has(/^COMMAND\b|^\d+$|lsof:|command not found: lsof/)) return []
+      if (port === undefined || !isRead || !isSure || isLost || isFound || has(/COMMAND\s+PID\s+USER|^COMMAND\b|^\d+$|lsof:|command not found: lsof/)) return []
       return [{ part, clears: x => x.port === port }]
     }
     if (w[0] === 'tmux' && parts.some(q => ELSEWHERE.test(mask(q.text)))) return []
     if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t') {
       const name = w[3]?.replace(/^=|:$/g, '')
-      if (!has(NO_SERVER) && !lines.includes(`can't find session: ${name}`)) return []
+      if (isFound || (!has(NO_SERVER) && !lines.includes(`can't find session: ${name}`))) return []
       return [{ part, clears: x => x.kind === 'tmux' && x.handle === name }]
     }
     if (w[0] === 'tmux' && w.length === 2 && (w[1] === 'ls' || w[1] === 'list-sessions')) {
