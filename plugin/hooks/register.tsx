@@ -104,9 +104,13 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     const p = parts[part]
     if (p !== undefined) job(p, part)
   }
-  // Which of two printed numbers is the pid cannot be told, and a wrong one is checked for ever or settles the live job.
+  // The pid is what the command's own `echo $!` printed: sent to a file or labelled, `$!` prints no bare number.
+  const held = /\b(\w+)=\$!/.exec(command)?.[1] ?? '!'
+  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?$`).test(p.text))
   const numbers = lines.filter(l => /^\d+$/.test(l))
-  const pid = command.includes('$!') && numbers.length === 1 ? numbers[0] : undefined
+  // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
+  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || SETUP.test(p.text))
+  const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
   if (only !== undefined && jobs.length === 1 && pid !== undefined) only.pid = pid
   return [...jobs, ...found]

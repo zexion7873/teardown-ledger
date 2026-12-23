@@ -1037,3 +1037,21 @@ test('jobs waited for inside a subshell or a brace group are not listed', async 
   await call($, sh('{ npm run a & npm run b & wait; }'))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('the pid is the number the command’s own echo of $! printed: a status code after it is not one, and $! sent elsewhere prints none', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("npm run dev & echo $!; sleep 2; curl -s -o /dev/null -w '%{http_code}' localhost:5173", { out: '5103\n200' }))
+  await call($, sh('node a.js & echo $!; sleep 2; pgrep -f "node a.js"', { out: '5104\n5104' }))
+  await call($, sh('node b.js & PID=$!; echo "$PID"; sleep 1; curl -s -o /dev/null -w "%{http_code}" example.test', { out: '5105\n200' }))
+  await call($, sh("node c.js & echo $! > /tmp/p; sleep 2; curl -s -o /dev/null -w '%{http_code}' example.test", { out: '200' }))
+  await call($, sh('node d.js & echo "pid $!"; sleep 2; curl -s -o /dev/null -w "%{http_code}" example.test', { out: 'pid 40064\n200' }))
+  await call($, sh("node e.js & PID=$!; sleep 2; curl -s -o /dev/null -w '%{http_code}' example.test", { out: '200' }))
+  expect(await listed($, 'check')).toEqual([
+    'ps -p 5103',
+    'ps -p 5104',
+    'ps -p 5105',
+    "pgrep -f 'node c\\.js'",
+    "pgrep -f 'node d\\.js'",
+    "pgrep -f 'node e\\.js'",
+  ])
+})
