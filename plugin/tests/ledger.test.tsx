@@ -1577,3 +1577,13 @@ test('an input redirection inside a substitution or a string stays in the job’
   await call($, sh('tail -n $(wc -l < n.txt) -f app.log < /dev/null &'))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'until \\[ \"\\$\\(wc -l < \\$W/w\\.log\\)\" -ge 3 \\]'", "pgrep -f 'tail -n \\$\\(wc -l < n\\.txt\\) -f app\\.log'"])
 })
+
+test('an echo that opens with plain words prints a line of them, whatever it fills in after: the pid echoed behind it is still the first number', async ($, on) => {
+  const sh = engine(on)
+  const code = "curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000"
+  await call($, sh(`echo "js files: $(ls *.js | wc -l)"; node a.js > a.log 2>&1 & echo $!; sleep 1; ${code}`, { out: 'js files:        1\n75562\n200' }))
+  await call($, sh(`echo "Starting on port $PORT..."; node b.js > b.log 2>&1 & echo $!; sleep 1; ${code}`, { out: 'Starting on port 3000...\n75563\n200' }))
+  await call($, sh(`echo "$(wc -l < a.txt)"; node c.js > c.log 2>&1 & echo $!; sleep 1; ${code}`, { out: '12\n75564\n200' }))
+  await call($, sh(`N=3; echo $N; node d.js > d.log 2>&1 & echo $!; sleep 1; ${code}`, { out: '3\n75565\n200' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 75562', 'ps -p 75563', "pgrep -f 'node c\\.js'", "pgrep -f 'node d\\.js'"])
+})

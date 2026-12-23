@@ -88,9 +88,9 @@ const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
 const QUIET = /^(?:sleep|disown|(?:xargs\s+)?kill|pkill|rm|mkdir|touch|true|:|cp|mv|chmod|unset|trap|exit|pwd|test|\[\[?|for|fi|done)(?:\s|$)|^\w+=\$\([^()]*\)$|^\S+\s+(?:--version|-[vV])$|\s(?:1?>>?|&>)\s*[^&\s]/
 // The word that opens or carries on a block: `then echo busy` prints what `echo busy` prints.
 const BLOCK = /^(?:[({!\s]|(?:if|then|elif|else|while|until|do)\s)+/
-// One line of plain words: text with a letter or a sign in it, and nothing the shell fills in.
 const GLUES = /^(?:(?:echo|print)\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/
-const WORDS = /^echo\s+(?!-)[^$`\\\n]*[^\s\d$`\\'"][^$`\\\n]*$/
+// It opens with a letter or a sign, so the line is no bare number whatever the shell fills in after.
+const WORDS = /^echo\s+(?!-)[^$`\\\n]*[^\s\d$`\\'"][^`\\\n]*$/
 
 const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'))
 
