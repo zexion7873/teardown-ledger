@@ -855,3 +855,11 @@ test('a UDP check does not settle a server listening on TCP', async ($, on) => {
   await call($, sh('lsof -nP -iTCP:5173', SILENT))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a check the shell could not find settles nothing, in zsh’s wording as in bash’s', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("pgrep -f 'npm run watch'", { fail: 'Exit code 127\nzsh:1: command not found: pgrep' }))
+  await call($, sh('lsof -i :5173', { fail: 'Exit code 127\n(eval):1: command not found: lsof' }))
+  await call($, sh("pgrep -fl 'npm run watch'", { fail: 'Exit code 127\nbash: pgrep: command not found' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+})
