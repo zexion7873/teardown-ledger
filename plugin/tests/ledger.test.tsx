@@ -1355,3 +1355,11 @@ test('a printf whose format ends in a line break glues nothing, whatever argumen
   await call($, sh("printf 'watch: %s' \"$(date +%a)\"; pgrep -f 'npm run watch'", { out: 'watch: Wed5001' }))
   expect(await listed($)).toEqual(['npm run watch'])
 })
+
+test('tmux: no server counts where the path of the default socket holds a space', async ($, on) => {
+  const sh = engine(on, [session('probe'), session('other')])
+  await call($, sh('tmux has-session -t probe', { fail: 'Exit code 1\nno server running on /Users/me/Library/Application Support/tmux/tmux-501/default' }))
+  expect(await listed($)).toEqual(['other'])
+  await call($, sh('tmux ls', { fail: 'Exit code 1\nerror connecting to /Users/me/Library/Application Support/tmux/tmux-501/default (No such file or directory)' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

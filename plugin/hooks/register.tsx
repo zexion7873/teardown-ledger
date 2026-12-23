@@ -18,7 +18,7 @@ const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"|(?<![^\s;&|(])#.*/g
 const PORT = /(?:--port[=\s]|\bPORT=|localhost:|127\.0\.0\.1:|0\.0\.0\.0:|http\.server\s)(\d{2,5})\b/
 const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 // The line names the socket: another server's absence, or a socket the caller may not open, says nothing of this one's sessions.
-const NO_SERVER = /^(?:no server running on \S+\/default|error connecting to \S+\/default \(No such file or directory\))$/
+const NO_SERVER = /^(?:no server running on .+\/default|error connecting to .+\/default \(No such file or directory\))$/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 // A keyword that opens a block the shell may skip; a `{` group, a function body and any `(` are counted beside it.
