@@ -145,7 +145,10 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   // `VAR=$(job & echo $!)` prints nothing itself: the pid shows only where VAR is echoed afterwards.
   const kept = /\b(\w+)=\$\([^)]*\becho\s+"?\$\{?!\}?"?\s*\)/.exec(command)?.[1]
   const held = kept ?? /\b(\w+)="?\$\{?!\}?"?/.exec(command)?.[1] ?? '!'
-  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:${kept === undefined ? '!|' : ''}${held})\\}?"?\\)?$`).test(p.text))
+  // `echo $! > FILE; cat FILE` prints the pid too: the cat stands for the echo.
+  const file = /\becho\s+"?\$\{?!\}?"?\s*>\s*(\S+)/.exec(command)?.[1]
+  const said = new RegExp(`^echo\\s+"?\\$\\{?(?:${kept === undefined ? '!|' : ''}${held})\\}?"?\\)?$`)
+  const echo = parts.findIndex(p => said.test(p.text) || (file !== undefined && p.text === `cat ${file}`))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
   const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || p.after === '|' || SETUP.test(p.text) || QUIET.test(mask(p.text)) || WORDS.test(p.text))

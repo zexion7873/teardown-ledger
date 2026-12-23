@@ -1506,3 +1506,9 @@ test('tmux: a session on the default server is recorded beside one the same comm
   await call($, sh('tmux -L qa new -d -s a; tmux new -d -s b'))
   expect(await listed($)).toEqual(['b'])
 })
+
+test('the pid written to a file and printed back by cat is kept', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('nohup python3 worker.py > ../worker.log 2>&1 &\necho $! > ../worker.pid\ncat ../worker.pid', { out: '37495' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 37495'])
+})
