@@ -1247,3 +1247,14 @@ test('a backslash at a line end joins the lines into one command, named and read
   await call($, sh('lsof -nP \\\n  -iTCP:5173 -sTCP:LISTEN', SILENT))
   expect(await listed($)).toEqual(['node server.js', 'python3 worker.py --queue default', 'probe', '/tmp/qa-run'])
 })
+
+test('a command the shell could not parse ran nothing, and one that ended on a signal or a missing tool may not have reached its check', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("pkill -f 'npm run watch'; sleep 1; pgrep -f 'npm run watch'; echo \"it's gone", { fail: 'Exit code 1\n(eval):1: unmatched "' }))
+  await call($, sh('lsof -i :5173; fi', { fail: "Exit code 1\n(eval):1: parse error near `fi'" }))
+  await call($, sh('node x.js &\necho started; done', { fail: "Exit code 1\n(eval):2: parse error near `done'" }))
+  await call($, sh("sleep 30; pgrep -f 'npm run watch'", { fail: 'Exit code 143' }))
+  await call($, sh('sleep 30; lsof -i :5173', { fail: 'Exit code 137' }))
+  await call($, sh("pgrep -f 'npm run watch'; jq . package.json", { fail: 'Exit code 127\n(eval):1: command not found: jq' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+})

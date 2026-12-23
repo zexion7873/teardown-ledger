@@ -182,8 +182,8 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     // A check that prints nothing either way proves absence only where it must have run.
     const isPastExit = parts.slice(0, part).some(q => /^(?:(?:then|else|do|[{(!])\s*)*(?:exit|return)(?![\w-])/.test(q.text))
     const isSure = isWhole && inside[part] === 0 && !isPastExit && ['', ';', '\n', '&'].includes(p.before)
-    // With its errors hidden, a tool the shell could not find leaves only the exit code.
-    const isLost = /\s2>\s*\/dev\/null/.test(p.text) && lines.includes('Exit code 127')
+    // 126 and up: a tool was not found or the shell was killed. With errors hidden, the code is all that says so.
+    const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l))
 
     if (w[0] === 'pgrep') {
       const [pattern] = args
@@ -292,8 +292,8 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
-    // An errored call that never reached the shell printed nothing, and that silence is no receipt.
-    if (ran.isError && !/^Exit code \d+/m.test(ran.text ?? '')) return ran
+    // An errored call that never reached the shell, or that the shell could not parse, ran nothing: its silence is no receipt.
+    if (ran.isError && (!/^Exit code \d+/m.test(ran.text ?? '') || /^\(eval\):\d+: (?:parse error|unmatched )/m.test(ran.text ?? ''))) return ran
 
     const out = ran.isError ? (ran.text ?? '') : `${ran.result.stdout}\n${ran.result.stderr}`
     const lines = out.split('\n').map(l => l.trim())
