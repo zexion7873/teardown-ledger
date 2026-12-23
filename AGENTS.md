@@ -39,6 +39,8 @@ Pinned by `plugin/tests/ledger.test.tsx`.
 - **One ledger for the machine**, under one store key, read at each draw. The
   owner chose this over a ledger per working directory (handoff-ledger's shape)
   and one per session: a process outlives its session and belongs to no repo.
+  The pane's own `tick` read has no test: every write also sets `armed`, which
+  the pane reads, and in the harness that write alone redraws it.
 - **A subagent's commands are recorded**, marked as such.
 - **An entry can be dismissed by hand**: one at a time, or all with a second
   press.
@@ -77,6 +79,10 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   draw as a mod named `test`, always beneath, and a bare `key` in `find`
   addresses the mounted mod's elements only. What a shared row looks like with
   the other mod outside is seen in a real session.
+- **A hook that throws is skipped, and a passing test does not say so.** The
+  early return on a denied call has no test for that reason: without it the
+  hook throws on the missing `result`, and the denial goes through just the
+  same.
 
 ## Traps that cost time in the sibling mods
 
