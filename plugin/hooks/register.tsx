@@ -40,8 +40,8 @@ const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?[ \t]*\3[ \t
 
 // A `<<` in a comment or a plain quoted string is text. Inside double quotes only `$(` reopens the shell, as in `-m "$(cat <<'EOF'`.
 const isText = (before: string) => {
-  const line = before.slice(before.lastIndexOf('\n') + 1).replace(/'[^']*'|"(?:[^"\\$]|\\.|\$(?!\())*"/g, '')
-  return /(?:^|[\s;&|(])#|'[^']*$|"(?:[^"$]|\$(?!\())*$/.test(line)
+  const open = before.replace(QUOTED, q => (q.startsWith('#') ? NOTE : ''))
+  return open.endsWith(NOTE) || /'[^']*$|"(?:[^"$]|\$(?!\())*$/.test(open)
 }
 
 // Bodies go first: a quote inside one pairs with nothing, and the quotes around `"$(cat <<EOF ... )"` then close over it.

@@ -1529,3 +1529,16 @@ test('mktemp -t: a file inside the folder, named as the folder was asked to be, 
   await call($, sh('mktemp -d -t build', { out: '/var/folders/mg/x1/T/build.TDL1EL7TO1' }))
   expect(await listed($)).toEqual(['/var/folders/mg/x1/T/build.TDL1EL7TO1'])
 })
+
+test('a heredoc is one still where its opening line holds a whole string with a substitution in it, or the end of a longer string', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('cd "$(git rev-parse --show-toplevel)" && python3 - <<\'EOF\'\na, b = {1, 2}, {2, 3}\nprint(sorted(a & b))\nEOF', { out: '[2]' }))
+  await call($, sh('echo "js files: $(ls *.js | wc -l)"; python3 - <<\'EOF\'\nmask = 6\nprint("odd tiles: %d" % (mask & 3))\nEOF', { out: 'js files:        1\nodd tiles: 2' }))
+  await call($, sh('git commit -q -m "one\n\ntwo" && cat > n.md <<\'EOF\'\nQ & A\nEOF'))
+  await call($, sh("awk '\n{ print $1 }\n' in.txt && cat > n.md <<'EOF'\nSave & close\nEOF"))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  const code = "curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000"
+  await call($, sh(`cd "$(git rev-parse --show-toplevel)" && cat > s.js <<'EOF'\nconsole.log(5 & 3)\nEOF\nnode s.js > n.log 2>&1 &\necho $!; sleep 1; ${code}`, { out: '75562\n200' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 75562'])
+})
