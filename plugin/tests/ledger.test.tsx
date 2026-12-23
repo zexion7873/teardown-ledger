@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 const BAND = {
   plugin: 'teardown-ledger',
@@ -31,25 +32,47 @@ const PANE = {
 
 const DAY = 86_400_000
 
-type Ran = { out?: string; fail?: string; deny?: string }
+type Ran = { out?: string; err?: string; fail?: string; deny?: string; task?: string }
 type Bash = { tool: 'Bash'; command: string; run_in_background?: boolean; agentId?: string }
 
 // `$.tool.call` is typed over every MCP tool connected where the mod last loaded; after a desktop session that is too deep for tsc.
 const call = ($: { tool: { call: unknown } }, input: Bash) => ($.tool.call as (input: Bash) => Promise<unknown>)(input)
 
-const engine = (on: On, entries: readonly object[] = [], now = 0, hasBeneath = true) => {
+type Disk = { entries?: unknown; isFull?: boolean }
+
+const engine = (on: On, entries: readonly object[] = [], now = 0, hasBeneath = true, disk?: Disk) => {
   const runs = new Map<string, Ran>()
-  mock.store(on, { entries })
+  if (disk === undefined) mock.store(on, { entries })
+  else {
+    on('store.get', () => ({ value: disk.entries as never }))
+    on('store.set', (_, e) => {
+      if (disk.isFull) throw new Error('disk full')
+      disk.entries = e.value
+      return { value: undefined }
+    })
+  }
   mock.clock(on, { now })
   on('session.cwd', () => ({ value: '/repo' }))
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  const seen = { ran: [] as string[], commands: [] as string[], starts: 0 }
+  on('session.start', (_, e) => {
+    seen.starts += 1
+    return { cwd: e.cwd }
+  })
   const gone = new Set<string>()
   on('fs.exists', (_, e) => ({ value: !gone.has(e.path) }))
-  on('command.register', () => ({ value: { command: 'teardown' } }))
-  const ui = { calls: [] as string[], isShown: undefined as boolean | undefined }
+  on('command.register', (_, e) => {
+    seen.commands.push(e.name)
+    return { value: { command: 'teardown' } }
+  })
+  const ui = { calls: [] as string[], titles: [] as unknown[], copies: [] as object[], isShown: undefined as boolean | undefined }
   on('ui.open', (_, e) => {
     ui.calls.push(`open ${e.id}`)
+    ui.titles.push(e.title)
     return { value: { isPlaced: true } }
+  })
+  on('ui.copy', (_, e) => {
+    ui.copies.push({ text: e.text, surface: e.surface })
+    return { value: { isCopied: true as const } }
   })
   on('ui.close', (_, e) => {
     ui.calls.push(`close ${e.id}`)
@@ -59,10 +82,12 @@ const engine = (on: On, entries: readonly object[] = [], now = 0, hasBeneath = t
     value: ui.isShown === undefined ? [] : [{ id: 'teardown', title: 'Teardown ledger', isShown: ui.isShown, isFocused: false, isPlaced: true }],
   }))
   on('tool.call', (_, e) => {
-    const ran = runs.get(e.tool === 'Bash' ? e.command : '') ?? {}
+    const command = e.tool === 'Bash' ? e.command : ''
+    seen.ran.push(command)
+    const ran = runs.get(command) ?? {}
     if (ran.deny !== undefined) return { deny: ran.deny }
     if (ran.fail !== undefined) return { result: ran.fail, text: ran.fail, isError: true as const }
-    return { result: { stdout: ran.out ?? '', stderr: '', interrupted: false } }
+    return { result: { stdout: ran.out ?? '', stderr: ran.err ?? '', interrupted: false, ...(ran.task !== undefined && { backgroundTaskId: ran.task }) } }
   })
   if (hasBeneath)
     on('ui.render', ($, e) => {
@@ -73,11 +98,23 @@ const engine = (on: On, entries: readonly object[] = [], now = 0, hasBeneath = t
     runs.set(command, ran)
     return { tool: 'Bash', command } as const
   }
-  return Object.assign(sh, { ui, gone })
+  return Object.assign(sh, { ui, gone, seen })
 }
 
 const shown = async (pane: { findAll: (query: object) => Promise<readonly { type: string; text: string }[]> }) =>
   (await pane.findAll({ type: 'Text' })).map(e => e.text)
+
+const ROWS = ['handle', 'about', 'check'] as const
+
+const listed = async ($: Engine, row: (typeof ROWS)[number] = 'handle') => {
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = await shown(pane)
+  await pane.unmount()
+  return texts.filter((_, i) => i % 3 === ROWS.indexOf(row))
+}
+
+const PS = '  PID TTY           TIME CMD'
+const SILENT = { fail: 'Exit code 1' }
 
 const SEEDED = [
   { id: 'a', at: 0, cwd: '/repo', kind: 'process', handle: 'node server.js', pid: '4242' },
@@ -411,4 +448,361 @@ test('Dismiss all asks once, Keep backs out, and the second press empties the le
   expect(await shown(pane)).toEqual(['Nothing unsettled.'])
   expect(await pane.find({ key: 'clear' })).toBeUndefined()
   await pane.unmount()
+})
+
+test('a port is read from each way a command names one, and from nothing that only looks like it', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('vite --port 5173 &'))
+  await call($, sh('vite preview --port=5174 &'))
+  await call($, sh('PORT=3000 node a.js &'))
+  await call($, sh('node b.js http://localhost:8081 &'))
+  await call($, sh('node c.js 127.0.0.1:8082 &'))
+  await call($, sh('node d.js 0.0.0.0:8083 &'))
+  await call($, sh('sudo python3 -m http.server 80 &'))
+  await call($, sh('REPORT=2024 node e.js &'))
+  await call($, sh('node f.js --port 123456 &'))
+
+  expect(await listed($, 'check')).toEqual([
+    'lsof -i :5173',
+    'lsof -i :5174',
+    'lsof -i :3000',
+    'lsof -i :8081',
+    'lsof -i :8082',
+    'lsof -i :8083',
+    'lsof -i :80',
+    "pgrep -f 'node e\\.js'",
+    "pgrep -f 'node f\\.js --port 123456'",
+  ])
+})
+
+test('mkdir records every literal folder it names under /tmp or /private/tmp, and no other path', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('mkdir -p /tmp/qa-$USER'))
+  await call($, sh('mkdir /tmp/qa-*'))
+  await call($, sh('mkdir -p /tmp/'))
+  await call($, sh('mkdir -p build/tmp/x'))
+  await call($, sh('echo mkdir /tmp/x'))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh('mkdir -p /tmp/a/ "/tmp/b c" /private/tmp/d'))
+  expect(await listed($)).toEqual(['/tmp/a', '/tmp/b c', '/private/tmp/d'])
+})
+
+test('mktemp -d records the folder it printed, by its template or the default name, and nothing else that was printed', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('mktemp /tmp/file.XXXXXX', { out: '/tmp/file.a1B2c3' }))
+  await call($, sh('d=$(mktemp -d /tmp/r.XXXXXX); echo "$d is ready"', { out: '/tmp/r.m4N5o6 is ready' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh('d=$(mktemp -d); echo "$d"; pwd', { out: '/var/folders/zz/T/tmp.a1B2c3\n/repo' }))
+  await call($, sh('d=$(mktemp -qd /tmp/q.XXX); echo "$d"; pwd', { out: '/tmp/q.g7H\n/repo' }))
+  await call($, sh('cd "$(mktemp -d /tmp/p.XXXXXX)" && pwd -P', { out: '/private/tmp/p.d4E5f6' }))
+  expect(await listed($)).toEqual(['/var/folders/zz/T/tmp.a1B2c3', '/tmp/q.g7H', '/private/tmp/p.d4E5f6'])
+})
+
+test('a tmux session is recorded by its literal name, and only when tmux itself makes it', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('tmux new-session -d -s "$S"'))
+  await call($, sh('echo tmux new-session -s probe'))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh('tmux new -d -s probe'))
+  expect(await listed($, 'check')).toEqual(["tmux has-session -t 'probe'"])
+})
+
+test('a job is named by its command alone, without brackets, redirections, launchers or the variables set for it', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('(node a.js >> /tmp/a.log 2>&1 &)'))
+  await call($, sh('{ node b.js &> /tmp/b.log & }'))
+  await call($, sh('(cd web; node c.js) &'))
+  await call($, sh('API_KEY=s3cret NODE_ENV=test nohup node d.js &'))
+  await call($, sh('exec node e.js &'))
+  await call($, sh('setsid node f.js &'))
+  expect(await listed($)).toEqual(['node a.js', 'node b.js', 'node c.js', 'node d.js', 'node e.js', 'node f.js'])
+})
+
+test('an ampersand in single quotes, past an escaped quote or in a heredoc line that starts like its last starts no job', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("awk '$1 & 1' numbers.txt"))
+  await call($, sh('echo "5\\" & 6\\""'))
+  await call($, sh("python3 - <<'EOF'\nEOF_SET = a & b\nEOF"))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
+
+test('a job on a heredoc’s first line or after a here-string is recorded', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('cat > app.conf <<EOF && node server.js &\nport 1\nEOF'))
+  await call($, sh('read -r x <<<go\nnode watch.js &\ngo'))
+  expect(await listed($)).toEqual(['node server.js', 'node watch.js'])
+})
+
+test('a background command is named past every part that only sets up its shell, whoever put it in the background', async ($, on) => {
+  const sh = engine(on)
+  await call($, { ...sh('export A=1; node a.js'), run_in_background: true })
+  await call($, { ...sh('source ./env; node b.js'), run_in_background: true })
+  await call($, { ...sh('set -a; node c.js'), run_in_background: true })
+  await call($, { ...sh('. ./env; node d.js'), run_in_background: true })
+  await call($, { ...sh('\nnode e.js'), run_in_background: true })
+  await call($, { ...sh('PORT=3000 node f.js; node after.js'), run_in_background: true })
+  await call($, sh('node g.js', { task: 'b1' }))
+  expect(await listed($)).toEqual(['node a.js', 'node b.js', 'node c.js', 'node d.js', 'node e.js', 'node f.js', 'node g.js'])
+})
+
+test('a printed number is a pid only when the command echoes $! and has one job; a pid is checked before a port', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('node a.js & sleep 1; curl -s -w "%{http_code}" example.test', { out: '200' }))
+  await call($, sh('node b.js & node c.js & echo $!', { out: '4243' }))
+  await call($, sh('vite --port 5173 & echo $!', { out: '4244' }))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'node a\\.js'", "pgrep -f 'node b\\.js'", "pgrep -f 'node c\\.js'", 'ps -p 4244'])
+})
+
+test('one command’s twin jobs are one entry; a process and a tmux session of one name are two', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('node a.js & node a.js &'))
+  expect(await listed($)).toEqual(['node a.js'])
+  await call($, sh('probe & tmux new-session -d -s probe'))
+  expect(await listed($, 'about')).toEqual(['process · /repo', 'process · /repo', 'tmux session · /repo'])
+})
+
+test('two things one command made are dismissed one at a time', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('mkdir /tmp/a /tmp/b'))
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const [first] = await pane.findAll({ type: 'Button', text: /^Dismiss$/ })
+  await pane.press({ key: first?.key ?? '' })
+  await pane.unmount()
+  expect(await listed($)).toEqual(['/tmp/b'])
+})
+
+test('an entry’s age counts the whole days since it was made', async ($, on) => {
+  const sh = engine(
+    on,
+    [
+      { id: 'a', at: 8 * DAY, cwd: '/repo', kind: 'process', handle: 'node a.js' },
+      { id: 'b', at: 8 * DAY + 1, cwd: '/repo', kind: 'process', handle: 'node b.js' },
+      { id: 'c', at: 7 * DAY + 1, cwd: '/repo', kind: 'process', handle: 'node c.js' },
+    ],
+    9 * DAY,
+  )
+  await call($, sh('node d.js &'))
+  expect(await listed($, 'about')).toEqual(['process · /repo · 1d ago', 'process · /repo', 'process · /repo · 1d ago', 'process · /repo'])
+})
+
+test('the check shown for a command with quotes is one the shell reads back as that command', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("node -e 'serve()' &"))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'node -e '\\''serve\\(\\)'\\'''"])
+})
+
+test('a check that has not shown this very thing gone settles nothing', async ($, on) => {
+  const sh = engine(on, [...SEEDED, { id: 'f', at: 0, cwd: '/repo', kind: 'process', handle: '/tmp/qa-bin' }])
+  const checks: [string, Ran][] = [
+    ["pgrep -f 'npm run watch' | grep -v grep", SILENT],
+    ["pgrep -f 'npm run watch' |& grep -v grep", SILENT],
+    ["true || pgrep -f 'npm run watch'", {}],
+    ["cd /nowhere && echo x | pgrep -f 'npm run watch'", { fail: 'Exit code 1\ncd: no such file or directory: /nowhere' }],
+    ["cd /nowhere && echo x |& pgrep -f 'npm run watch'", { fail: 'Exit code 1\ncd: no such file or directory: /nowhere' }],
+    ['pgrep -f npm run watch', SILENT],
+    ["pgrep -fx 'npm run'", SILENT],
+    ["pgrep -fl 'npm run watch'", { out: '4301 npm run watch' }],
+    ["pgrep -f 'npm run watch'", { fail: 'Exit code 3\npgrep: Cannot get process list' }],
+    ["pgrep -f 'NPM RUN WATCH'", SILENT],
+    ['pgrep -f probe', SILENT],
+    ['pgrep -f another-server', SILENT],
+    ['ps -p 4242 | head -1', { out: PS }],
+    ['ps -p 4242 > /tmp/ps.txt; ps -p 1', { out: `${PS}\n    1 ??         1:02.03 /sbin/launchd` }],
+    ['cd /nowhere && ps -p 4242', { fail: 'Exit code 1\ncd: no such file or directory: /nowhere' }],
+    ['ps -p 9999', { fail: `Exit code 1\n${PS}` }],
+    ['lsof -i :5173 -a -u nobody', SILENT],
+    ['lsof -t :5173 2>/dev/null', SILENT],
+    ['cd /nowhere && lsof -i :5173', { fail: 'Exit code 1\ncd: no such file or directory: /nowhere' }],
+    ['lsof -ti :5173', { out: '4242' }],
+    ['lsof -nP -i :5173', { fail: 'Exit code 1\nlsof: WARNING: can’t stat() a file system' }],
+    ['lsof -i :9999', SILENT],
+    ['tmux has-session -t other', { fail: "Exit code 1\ncan't find session: other" }],
+    ["tmux has-session -t 'npm run watch'", { fail: "Exit code 1\ncan't find session: npm run watch" }],
+    ["tmux ls -f '#{m:k*,#{session_name}}'", { out: 'keep: 1 windows (created Mon Nov 16 15:00:00 2026)' }],
+    ['cd /nowhere && tmux ls', { fail: 'Exit code 1\ncd: no such file or directory: /nowhere' }],
+    ['cat /tmp/qa-run/log; ls /tmp/qa-run', { err: 'cat: /tmp/qa-run/log: No such file or directory' }],
+    ['ls /tmp/qa-run', { fail: 'Exit code 1\nls: /tmp/qa-run: Permission denied' }],
+    ['ls /tmp/qa-run/out', { fail: 'Exit code 1\nls: /tmp/qa-run/out: No such file or directory' }],
+    ['ls /tmp/qa-bin', { fail: 'Exit code 1\nls: /tmp/qa-bin: No such file or directory' }],
+  ]
+  for (const [command, ran] of checks) {
+    await call($, sh(command, ran))
+    expect([command, ...(await listed($))]).toEqual([command, 'node server.js', 'npm run dev', 'npm run watch', 'probe', '/tmp/qa-run', '/tmp/qa-bin'])
+  }
+})
+
+test('each way of asking that did show absence settles its own entry and no other', async ($, on) => {
+  const made = (kind: string, handle: string, more: object = {}) => ({ id: handle, at: 0, cwd: '/repo', kind, handle, ...more })
+  const sh = engine(on, [
+    made('process', 'node a.js'),
+    made('process', 'node b.js'),
+    made('process', 'node c.js'),
+    made('process', 'node d.js'),
+    made('process', 'node e.js'),
+    made('process', "awk '$1 > 5'"),
+    made('process', 'node f.js', { pid: '99' }),
+    made('process', 'node g.js', { port: '5174' }),
+    made('dir', '/tmp/qa-stat'),
+    made('dir', '/tmp/qa-slash'),
+    made('dir', '/tmp/qa+1'),
+    made('dir', '/tmp/qa-err'),
+    made('dir', '/tmp/qa-late'),
+    made('dir', '/var/folders/zz/T/tmp.a1B2c3'),
+    made('process', 'node keep.js'),
+  ])
+  const checks: [string, Ran, string][] = [
+    ["pgrep -f 'node a' 2>/dev/null", SILENT, 'node a.js'],
+    ["pgrep -f 'node b' 2>&1", SILENT, 'node b.js'],
+    ['pgrep -f "node c"', SILENT, 'node c.js'],
+    ["pkill -f 'node d'\npgrep -f 'node d'", SILENT, 'node d.js'],
+    ["pgrep -fi 'NODE E'", SILENT, 'node e.js'],
+    ["pgrep -f '1 > 5'", SILENT, "awk '$1 > 5'"],
+    ['ps -p 99; ps -p 991', { out: `${PS}\n${PS}\n  991 ttys001    0:00.10 node` }, 'node f.js'],
+    ['lsof -nP -iTCP:5174 -sTCP:LISTEN', SILENT, 'node g.js'],
+    ['stat /tmp/qa-stat', { fail: 'Exit code 1\nstat: /tmp/qa-stat: stat: No such file or directory' }, '/tmp/qa-stat'],
+    ['ls -d /tmp/qa-slash/', { fail: 'Exit code 1\nls: /tmp/qa-slash/: No such file or directory' }, '/tmp/qa-slash'],
+    ['ls -d /tmp/qa+1', { fail: 'Exit code 1\nls: /tmp/qa+1: No such file or directory' }, '/tmp/qa+1'],
+    ['ls -d /tmp/qa-err; true', { err: 'ls: /tmp/qa-err: No such file or directory' }, '/tmp/qa-err'],
+    ['ls -d /tmp/qa-late', { fail: 'ls: /tmp/qa-late: No such file or directory\nExit code 1' }, '/tmp/qa-late'],
+    [
+      'ls -d /private/var/folders/zz/T/tmp.a1B2c3',
+      { fail: 'Exit code 1\nls: /private/var/folders/zz/T/tmp.a1B2c3: No such file or directory' },
+      '/var/folders/zz/T/tmp.a1B2c3',
+    ],
+  ]
+  let left = await listed($)
+  for (const [command, ran, handle] of checks) {
+    await call($, sh(command, ran))
+    const now = await listed($)
+    expect([command, ...left.filter(h => !now.includes(h))]).toEqual([command, handle])
+    left = now
+  }
+  expect(left).toEqual(['node keep.js'])
+
+  await call($, sh("sleep 1 & pgrep -f 'node keep'", SILENT))
+  expect(await listed($)).toEqual(['sleep 1'])
+})
+
+test('tmux settles a session by any spelling of the check, and every session when no server runs', async ($, on) => {
+  const sh = engine(
+    on,
+    ['a', 'b', 'c', 'd', 'e', 'f', 'keep', 'last'].map(handle => ({ id: handle, at: 0, cwd: '/repo', kind: 'tmux', handle })),
+  )
+  await call($, sh('tmux has -t a', { fail: "Exit code 1\ncan't find session: a" }))
+  expect(await listed($)).toEqual(['b', 'c', 'd', 'e', 'f', 'keep', 'last'])
+  await call($, sh('tmux has-session -t =b', { fail: "Exit code 1\ncan't find session: b" }))
+  expect(await listed($)).toEqual(['c', 'd', 'e', 'f', 'keep', 'last'])
+  await call($, sh('tmux has-session -t c:', { fail: "Exit code 1\ncan't find session: c" }))
+  expect(await listed($)).toEqual(['d', 'e', 'f', 'keep', 'last'])
+  await call($, sh('tmux has-session -t d', { fail: 'Exit code 1\nno server running on /private/tmp/tmux-501/default' }))
+  expect(await listed($)).toEqual(['e', 'f', 'keep', 'last'])
+  await call($, sh('tmux has-session -t e', { fail: 'Exit code 1\nerror connecting to /private/tmp/tmux-501/default (No such file or directory)' }))
+  expect(await listed($)).toEqual(['f', 'keep', 'last'])
+  await call($, sh('tmux list-sessions', { out: 'f2: 1 windows (created Mon Nov 16 15:00:00 2026)\nkeep: 2 windows (created Mon Nov 16 15:00:00 2026)\nlast: 1 windows (created Mon Nov 16 15:00:00 2026)' }))
+  expect(await listed($)).toEqual(['keep', 'last'])
+  await call($, sh('tmux ls', { fail: 'Exit code 1\nno server running on /private/tmp/tmux-501/default' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
+
+test('a check the mod cannot read does not lose what its command left behind', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("sleep 600 & pgrep -f '*.js'", SILENT))
+  await call($, sh('sleep 601 & ps -p $(pgrep node)', { out: `${PS}\n 4242 ttys001    0:00.10 node` }))
+  expect(await listed($)).toEqual(['sleep 600', 'sleep 601'])
+})
+
+test('the first command on a machine with no ledger yet is recorded, and so is each of two run side by side', async ($, on) => {
+  const sh = engine(on, [], 0, true, {})
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+  await call($, sh('node a.js &'))
+  await Promise.all([call($, sh('node b.js &')), call($, sh('node c.js &'))])
+  expect(await listed($)).toEqual(['node a.js', 'node b.js', 'node c.js'])
+})
+
+test('an entry another session wrote or settled is seen at the next draw', async ($, on) => {
+  const disk: Disk = { entries: [SEEDED[3]] }
+  engine(on, [], 0, true, disk)
+  expect(await listed($)).toEqual(['probe'])
+  disk.entries = [SEEDED[2], { ...SEEDED[4], cwd: '/elsewhere' }]
+  expect(await listed($)).toEqual(['npm run watch', '/tmp/qa-run'])
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ key: 'teardown' }))?.props.label).toBe('🧹 Teardown 2')
+  await band.unmount()
+})
+
+test('a write that failed does not stop the next one', async ($, on) => {
+  const disk: Disk = { isFull: true }
+  const sh = engine(on, [], 0, true, disk)
+  await call($, sh('node a.js &'))
+  disk.isFull = false
+  await call($, sh('node b.js &'))
+  expect(await listed($)).toContain('node b.js')
+})
+
+test('a process named by a path is not settled by that path being gone', async ($, on) => {
+  const sh = engine(on, [{ id: 'a', at: 0, cwd: '/repo', kind: 'process', handle: '/tmp/qa-bin' }])
+  sh.gone.add('/tmp/qa-bin')
+  await call($, sh('echo hi', { out: 'hi' }))
+  expect(await listed($)).toEqual(['/tmp/qa-bin'])
+})
+
+test('a Dismiss all waiting for its second press outlasts a command that changes nothing', async ($, on) => {
+  const sh = engine(on, SEEDED)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'clear' })
+  await call($, sh('echo hi', { out: 'hi' }))
+  expect((await pane.find({ key: 'clear' }))?.props.label).toBe('Dismiss all 5?')
+  await pane.unmount()
+})
+
+test('a command and its result pass through as they were', async ($, on) => {
+  const sh = engine(on, SEEDED)
+  const ran = await call($, sh('rm -r /tmp/qa-run; ls', { out: 'a.txt', err: 'rm: refused' }))
+  expect(ran).toEqual({ result: { stdout: 'a.txt', stderr: 'rm: refused', interrupted: false } })
+  expect(sh.seen.ran).toEqual(['rm -r /tmp/qa-run; ls'])
+})
+
+test('a session start registers /teardown, runs no command and goes on to the other mods; /teardown opens the pane', async ($, on) => {
+  const { ui, seen } = engine(on, SEEDED)
+  await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
+  expect(seen).toEqual({ ran: [], commands: ['teardown'], starts: 1 })
+
+  await $.command.run({ command: 'teardown', args: '', origin: { kind: 'human' }, presentation: { isFullscreen: false } } as never)
+  expect(ui.calls).toEqual(['open teardown'])
+  expect(ui.titles).toEqual(['Teardown ledger'])
+})
+
+test('a band already drawn follows the ledger, and shows no count during a survey', async ($, on) => {
+  const sh = engine(on, [SEEDED[3]])
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await call($, sh('node a.js &'))
+  expect((await band.find({ key: 'teardown' }))?.props.label).toBe('🧹 Teardown 2')
+  await band.unmount()
+
+  const survey = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true }, surface: 'desktop' })
+  expect((await survey.findAll({})).map(e => `${e.type} ${e.text}`)).toEqual(['Box beneath', 'Text beneath'])
+  await survey.unmount()
+})
+
+test('spaces around the row option’s name do not cost the count its row', { options: { row: ' test ' } }, async ($, on) => {
+  engine(on, [SEEDED[3]])
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ key: 'teardown' }))?.props.label).toBe('🧹 Teardown 1')
+  await band.unmount()
+})
+
+test('Copy check puts the entry’s check on the clipboard of the surface it was pressed on', async ($, on) => {
+  const { ui } = engine(on, SEEDED)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const pane = await $.ui.mount({ ...PANE, surface })
+    await pane.press({ key: 'copy-b' })
+    await pane.unmount()
+  }
+  expect(ui.copies).toEqual([
+    { text: 'lsof -i :5173', surface: 'terminal' },
+    { text: 'lsof -i :5173', surface: 'desktop' },
+  ])
 })
