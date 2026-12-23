@@ -235,8 +235,10 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
       if (columns.length > 0 && !columns.some(c => /^pid(?:=|$)/i.test(c))) return []
       if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !lines.some(isHeader)) return []
       // A ps that may have been skipped answers only when every ps of the command printed its header.
-      const asked = parts.filter(q => /^ps(?:\s|$)/.test(q.text)).length
-      if (!isSure && lines.filter(isHeader).length < asked) return []
+      // Only a ps with no format of its own prints `PID TTY TIME CMD`: such a ps is counted against that header alone.
+      const isBare = (q: Part) => /^ps(?:\s|$)/.test(q.text) && !/\s-\w*[fjlov]|\s[a-zA-Z]*u[a-zA-Z]*(?:\s|$)/.test(q.text)
+      const [isAsked, isPrinted] = isBare(p) ? [isBare, (l: string) => /^PID\s+TTY\s+TIME\s+CMD$/.test(l)] : [(q: Part) => /^ps(?:\s|$)/.test(q.text), isHeader]
+      if (!isSure && lines.filter(isPrinted).length < parts.filter(isAsked).length) return []
       const gone = pids.filter(x => !isRowed(lines, x))
       if (gone.length === 0) return []
       return [{ part, clears: x => x.pid !== undefined && gone.includes(x.pid) }]

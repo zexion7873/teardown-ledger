@@ -1466,3 +1466,20 @@ test('a ps whose format has no pid column says nothing of its pid, whatever head
   await call($, sh('ps -p 4242 -o command=; ps -p 99999', { fail: 'Exit code 1\nnode server.js\n  PID TTY           TIME CMD' }))
   expect(await listed($)).toEqual(['node server.js'])
 })
+
+test('a ps behind && is answered by the plain header, which a ps with a format of its own never prints', async ($, on) => {
+  const sh = engine(on, [SEEDED[0]])
+  const launchd = '0:01.00 /sbin/launchd'
+  await call(
+    $,
+    sh('kill 4242 && ps -p 4242; ps -ef | head -3', {
+      out: `  UID   PID  PPID   C STIME   TTY           TIME CMD\n    0     1     0   0  9:00AM ??         ${launchd}`,
+      err: '(eval):kill:1: kill 4242 failed: operation not permitted',
+    }),
+  )
+  await call($, sh('kill 4242 && ps -p 4242; ps -p 1 | head -3', { out: `  PID TTY           TIME CMD\n    1 ??         ${launchd}`, err: '(eval):kill:1: kill 4242 failed: operation not permitted' }))
+  expect(await listed($)).toEqual(['node server.js'])
+
+  await call($, sh('kill 4242 && sleep 1 && ps -p 4242; ps aux | grep "node server" | grep -v grep', { out: '  PID TTY           TIME CMD' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
