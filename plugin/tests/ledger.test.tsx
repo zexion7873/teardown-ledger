@@ -846,3 +846,12 @@ test('a kill-session that failed and skipped the listing after it settles no ses
   await call($, sh('tmux kill-session -t a && tmux ls', { fail: "Exit code 1\ncan't find session: a" }))
   expect(await listed($)).toEqual(['keep'])
 })
+
+test('a UDP check does not settle a server listening on TCP', async ($, on) => {
+  const sh = engine(on, [SEEDED[1]])
+  await call($, sh('lsof -iUDP:5173', SILENT))
+  await call($, sh('lsof -nP -iudp:5173', SILENT))
+  expect(await listed($)).toEqual(['npm run dev'])
+  await call($, sh('lsof -nP -iTCP:5173', SILENT))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

@@ -65,7 +65,7 @@ else settles only by the output of a check:
 | --- | --- | --- |
 | process | `pgrep -f PATTERN` | it prints no pid and PATTERN matches the entry's text |
 | process with a pid | `ps -p PID` | its header prints without that pid's row |
-| process with a port | `lsof -i :PORT` | it prints nothing |
+| process with a port | `lsof -i :PORT`, `lsof -iTCP:PORT` | it prints nothing; a UDP-only check says nothing of a TCP server |
 | tmux session | `tmux has-session -t NAME` | it prints `can't find session: NAME`, or that no server is running |
 | tmux session | `tmux ls` | it lists the sessions, or no server, without NAME |
 | temp folder | `ls PATH`, `stat PATH` | it prints `No such file or directory` for the folder or one above it |

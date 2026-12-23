@@ -124,7 +124,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       return [{ part, clears: x => x.pid === pid }]
     }
     if (w[0] === 'lsof') {
-      const port = w.map(x => /^(?:-[nPt]*i)?(?:tcp|udp)?:(\d+)$/i.exec(x)?.[1]).find(x => x !== undefined)
+      const port = w.map(x => /^(?:-[nPt]*i)?(?:tcp)?:(\d+)$/i.exec(x)?.[1]).find(x => x !== undefined)
       const isRead = w.slice(1).every(x => LSOF.test(x)) && flags.some(f => /^-[nPt]*i/.test(f))
       if (port === undefined || !isRead || !isSure || has(/^COMMAND\b|^\d+$|lsof:/)) return []
       return [{ part, clears: x => x.port === port }]
