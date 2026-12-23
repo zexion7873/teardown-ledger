@@ -806,3 +806,20 @@ test('Copy check puts the entry’s check on the clipboard of the surface it was
     { text: 'lsof -i :5173', surface: 'desktop' },
   ])
 })
+
+const KEPT = [
+  { id: 'a', at: 0, cwd: '/repo', kind: 'dir', handle: '/tmp/keep' },
+  { id: 'b', at: 0, cwd: '/repo', kind: 'dir', handle: '/tmp/qa' },
+] as const
+
+test('a path shown missing does not settle the other folders its parent holds', async ($, on) => {
+  const sh = engine(on, KEPT)
+  await call($, sh('ls /tmp /tmp/gone', { fail: 'Exit code 1\nls: /tmp/gone: No such file or directory\n/tmp:\nkeep\nqa' }))
+  expect(await listed($)).toEqual(['/tmp/keep', '/tmp/qa'])
+})
+
+test('a path shown missing does not settle a folder whose name it starts with', async ($, on) => {
+  const sh = engine(on, KEPT)
+  await call($, sh('ls -d /tmp/qa /tmp/qa-run', { fail: 'Exit code 1\nls: /tmp/qa-run: No such file or directory\n/tmp/qa' }))
+  expect(await listed($)).toEqual(['/tmp/keep', '/tmp/qa'])
+})

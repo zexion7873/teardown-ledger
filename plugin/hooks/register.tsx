@@ -17,6 +17,8 @@ const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g
 const PORT = /(?:--port[=\s]|\bPORT=|localhost:|127\.0\.0\.1:|0\.0\.0\.0:|http\.server\s)(\d{2,5})\b/
 const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 const GONE = /can't find session|no server running|error connecting to/
+// The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
+const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
@@ -136,8 +138,9 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       return [{ part, clears: x => x.kind === 'tmux' && !lines.some(l => l.startsWith(`${x.handle}:`)) }]
     }
     if (w[0] === 'ls' || w[0] === 'stat') {
-      const missing = args.filter(a => has(new RegExp(`^(?:ls|stat): .*${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*No such file or directory`)))
-      return [{ part, clears: x => x.kind === 'dir' && missing.some(a => `${bare(x.handle)}/`.startsWith(`${bare(a)}/`)) }]
+      const shown = lines.flatMap(l => NO_FILE.exec(l)?.[1] ?? []).map(bare)
+      const missing = args.map(bare).filter(a => shown.includes(a))
+      return [{ part, clears: x => x.kind === 'dir' && missing.some(a => `${bare(x.handle)}/`.startsWith(`${a}/`)) }]
     }
     return []
   })
