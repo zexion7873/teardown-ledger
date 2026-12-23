@@ -160,9 +160,11 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       return [{ part, clears: x => x.kind === 'process' && re.test(x.handle) }]
     }
     if (w[0] === 'ps') {
-      const pid = w.includes('-p') ? w[w.indexOf('-p') + 1] : undefined
-      if (pid === undefined || !/^\d+$/.test(pid) || !has(/\bPID\b/) || isRowed(lines, pid)) return []
-      return [{ part, clears: x => x.pid === pid }]
+      const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
+      if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !has(/\bPID\b/)) return []
+      const gone = pids.filter(x => !isRowed(lines, x))
+      if (gone.length === 0) return []
+      return [{ part, clears: x => x.pid !== undefined && gone.includes(x.pid) }]
     }
     if (w[0] === 'lsof') {
       const port = w.map(x => /^(?:-[nPt]*i)?(?:tcp)?:(\d+)$/i.exec(x)?.[1]).find(x => x !== undefined)

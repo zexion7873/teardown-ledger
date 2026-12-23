@@ -1055,3 +1055,13 @@ test('the pid is the number the command’s own echo of $! printed: a status cod
     "pgrep -f 'node e\\.js'",
   ])
 })
+
+test('one ps settles every pid it was asked about and shows gone, and keeps the one it lists', async ($, on) => {
+  const sh = engine(on, [job('4242'), job('4243')])
+  for (const pid of ['5101', '5102', '5103']) await call($, sh('npm test > /tmp/t.log 2>&1 & echo $!', { out: pid }))
+  await call($, sh('ps -p 5101,5102,5103', { out: `${PS}\n 5103 ttys001    0:00.10 npm test` }))
+  expect(await listed($, 'check')).toEqual(['ps -p 4242', 'ps -p 4243', 'ps -p 5103'])
+
+  await call($, sh('ps -p 4242 -p 4243 -p 5103', { fail: `Exit code 1\n${PS}` }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
