@@ -38,6 +38,17 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   `set(a) & set(b)` in a Python heredoc is recorded as a job. Its lines are
   then left out of what is read: without that a `tmux new-session` written
   into a script is recorded, and a `pgrep` written into one settles an entry.
+- **A process is its text and its pid.** A job started again under another pid
+  is a second entry: folded into the first, the old pid shown gone settled the
+  live one. Dead ones add up until checked, so one `ps` settles every pid it
+  was asked about and prints no row for. One entry holding all its pids lost,
+  for now: it changes the stored entry and the check the pane shows.
+- **The pid is what the command's own `echo $!` printed.** Counting printed
+  numbers took a status code for it, and `ps -p 200` settles a live server.
+- **tmux sockets are kept apart by not looking across them.** A session made
+  with `-L` or `-S` is not recorded, and a command that talks to another socket
+  gives no tmux receipt. Tracking the socket per entry lost, for now: it
+  changes the stored entry for a case the ledger can afford to miss.
 - **One ledger for the machine**, under one store key, read at each draw. The
   owner chose this over a ledger per working directory (handoff-ledger's shape)
   and one per session: a process outlives its session and belongs to no repo.

@@ -44,15 +44,26 @@ network requests.
 | --- | --- |
 | puts a job in the background with `&`, unless it also `wait`s | a process, named by that job's text |
 | runs as a background task | a process, named by its first part that is not `cd`, `export`, `source`, `set` or a bare `VAR=value` |
-| runs `tmux new-session -s NAME` | a tmux session |
+| runs `tmux new-session -s NAME` on the default server | a tmux session |
 | runs `mkdir` on a literal path under `/tmp` or `/private/tmp` | a temp folder |
 | runs `mktemp -d` and prints the path it made | a temp folder |
 
-A process also keeps its pid when the command echoes `$!` and that is the one
-bare number it prints, and its port when the text names one (`--port N`,
-`PORT=N`, `localhost:N`, `http.server N`).
+A process also keeps its pid when the command starts one job and echoes `$!`
+by itself: `echo $!`, or `PID=$!` and later `echo $PID`. The pid is the first
+bare number printed when nothing before that echo prints, so a status code
+printed after it is not mistaken for it; behind a command that prints, a
+number counts only if it is the one bare number there is. `$!` sent to a file
+or printed inside a label keeps no pid. A process keeps its port when the text
+names one (`--port N`, `PORT=N`, `localhost:N`, `http.server N`).
+
 The same job seen again is one entry, unless its pid differs: a server started
 again under a new pid is a second entry, and each settles by its own check.
+Run the same background command three times and three entries stand until
+something shows them gone, because the ledger cannot tell a dead one from a
+live one by itself. One `ps -p A,B,C` settles every pid it prints no row for.
+
+A session made on another tmux socket (`tmux -L`, `tmux -S`) is not recorded:
+the check the ledger offers asks the default server, which never had it.
 
 A heredoc's body is not read at all: the `&` in `python3 - <<'EOF'` is
 Python's, and a `tmux new-session` or a `pgrep` written into a script has not
@@ -68,7 +79,7 @@ else settles only by the output of a check:
 | Entry | Check | Settles when |
 | --- | --- | --- |
 | process | `pgrep -f PATTERN` | it prints no pid and PATTERN matches the entry's text |
-| process with a pid | `ps -p PID` | its header prints without that pid's row |
+| process with a pid | `ps -p PID`, `ps -p PID,PID` | its header prints with no row for that pid; given several, each pid without a row |
 | process with a port | `lsof -i :PORT`, `lsof -iTCP:PORT` | it prints nothing; a UDP-only check says nothing of a TCP server |
 | tmux session | `tmux has-session -t NAME` | it prints `can't find session: NAME`, or that no server is running |
 | tmux session | `tmux ls` | it lists the sessions, or no server, without NAME |
@@ -76,10 +87,22 @@ else settles only by the output of a check:
 
 `kill`, `pkill`, `tmux kill-session` and `rm` settle nothing. `pgrep` and `lsof`
 print nothing either way, so they count only where they must have run and kept
-their output: not after `&&` or `||`, not piped, not redirected (`2>/dev/null`
-and `2>&1` aside), not as a background task, not in a command that holds an
-`if`, a loop, a `case` or a `{` block anywhere, and not on a call that never
-reached the shell. An `|| echo gone` after one is fine; the check ran first.
+their output: not after `&&` or `||` (a line break after either changes
+nothing), not after an `exit` or `return`, not piped, not redirected
+(`2>/dev/null` and `2>&1` aside), not as a background task, not on a call that
+never reached the shell, and not in a command that holds, anywhere, an `if`, a
+loop, a `case`, a `{` group, a function, or a `(` group after `&&` or `||`. An
+`|| echo gone` after one is fine; the check ran first. Neither counts when its
+own tool was not found, with `2>/dev/null` hiding the message or not.
+
+`ps` prints a header whenever it runs, so it counts after `&&` as well. Where a
+command holds more `ps` than headers, one of them was skipped, and only a `ps`
+that must have run counts. The pid's row is the line with that pid under the
+header's `PID` column; the pid named elsewhere, by a failed `kill` or an
+`echo`, is no row.
+
+A command that also talks to another tmux socket (`-L`, `-S`) settles no
+session: whose server answered cannot be told from the output.
 
 ## Install
 
