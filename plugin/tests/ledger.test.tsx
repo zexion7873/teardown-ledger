@@ -1205,3 +1205,18 @@ test('the pid is the first number when what stands before the echo prints none, 
     "pgrep -f 'node e\\.js'",
   ])
 })
+
+test('a temp folder is listed once however its path is printed again, and what lies inside it is not a folder made', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('d=$(mktemp -d); echo "$d"; ls -dF "$d"', { out: '/var/folders/zz/T/tmp.63gFJ7YtQy\n/var/folders/zz/T/tmp.63gFJ7YtQy/' }))
+  await call($, sh('d=$(mktemp -d /tmp/qa.XXXXXX); echo "$d"; touch "$d/a.txt"; find "$d" -type f', { out: '/tmp/qa.m1WZ9y\n/tmp/qa.m1WZ9y/a.txt' }))
+  await call(
+    $,
+    sh('d=$(mktemp -d -t report); echo "$d"; touch "$d/report.html"; ls "$d"/report.html', {
+      out: '/var/folders/zz/T/report.m9zbzKHdoc\n/var/folders/zz/T/report.m9zbzKHdoc/report.html',
+    }),
+  )
+  await call($, sh('d=$(mktemp -d /tmp/only.XXXXXX); touch "$d/a.txt"; find "$d" -type f', { out: '/tmp/only.Ab12Cd/a.txt' }))
+  await call($, sh('d=$(mktemp -d /tmp/XXXXXX); echo $d', { out: '/tmp/a1B2c3' }))
+  expect(await listed($)).toEqual(['/var/folders/zz/T/tmp.63gFJ7YtQy', '/tmp/qa.m1WZ9y', '/var/folders/zz/T/report.m9zbzKHdoc', '/tmp/a1B2c3'])
+})
