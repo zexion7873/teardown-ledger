@@ -1406,3 +1406,16 @@ test('a line of plain words, or a kill fed by a pipe, prints no number before th
   await call($, sh('echo "4000"; node worker.js > /tmp/w.log 2>&1 & echo $!; sleep 1; curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:4000', { out: '4000\n51400\n200' }))
   expect(await listed($, 'check')).toEqual(['ps -p 51234', 'ps -p 51300', "pgrep -f 'node worker\\.js'"])
 })
+
+test('a complaint of the shell that stops the command leaves a silent check after it unrun', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh('for f in /tmp/zz-nomatch-*.pid; do kill "$(cat "$f")"; rm "$f"; done; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: no matches found: /tmp/zz-nomatch-*.pid' }))
+  await call($, sh('name=WATCH; echo "stopping ${name,,}"\npgrep -f "npm run watch"', { fail: 'Exit code 1\n(eval):1: bad substitution' }))
+  await call($, sh('set -u\nkill $WATCH_PID\nsleep 1\npgrep -f "npm run watch"', { fail: 'Exit code 1\n(eval):2: WATCH_PID: parameter not set' }))
+  await call($, sh('kill "${WATCH_PID:?must be set}"; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: WATCH_PID: must be set' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+
+  await call($, sh('timeout 5 true; pgrep -f "npm run watch"', { fail: 'Exit code 1\n(eval):1: command not found: timeout' }))
+  await call($, sh('wc -l < /nope/in.txt; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: no such file or directory: /nope/in.txt' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

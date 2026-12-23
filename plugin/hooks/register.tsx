@@ -23,6 +23,8 @@ const NO_SERVER = /^(?:no server running on .+\/default|error connecting to .+\/
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 // A keyword that opens a block the shell may skip; a `{` group, a function body and any `(` are counted beside it.
 const OPENS = /^(?:[({\s!]|(?:then|else|do|time)\s|(?:\w+=)?\$\()*(?:if|while|until|for|case|select)(?:\s|$)/
+// What zsh says of one command before going on to the next. Any other complaint of its own ends the call there.
+const GOES_ON = /^\(eval\):\d+: (?:command not found: |no such file or directory: |permission denied: |is a directory: |file exists: |parse error: condition expected)/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
@@ -200,7 +202,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     const isGlued = parts.slice(0, part).some(q => /^(?:echo\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/.test(q.text))
     const isSure = isWhole && inside[part] === 0 && !isPastExit && !isGlued && ['', ';', '\n', '&'].includes(p.before)
     // 126 and up: a tool was not found or the shell was killed. With errors hidden, the code is all that says so.
-    const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l))
+    const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l) || (/^\(eval\):\d+: /.test(l) && !GOES_ON.test(l)))
 
     if (w[0] === 'pgrep') {
       const [pattern] = args
