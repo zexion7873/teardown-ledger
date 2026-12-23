@@ -896,3 +896,9 @@ test('a tmux or mkdir line in a heredoc’s body makes no entry; the same line a
   await call($, sh("cat > notes.txt <<'EOF'\nstart the probe\nEOF\ntmux new-session -d -s probe"))
   expect(await listed($)).toEqual(['probe'])
 })
+
+test('a job checked gone and started again by one command is listed again', async ($, on) => {
+  const sh = engine(on, [SEEDED[2]])
+  await call($, sh("pkill -f 'npm run watch'; pgrep -f 'npm run watch'; npm run watch &"))
+  expect(await listed($)).toEqual(['npm run watch'])
+})

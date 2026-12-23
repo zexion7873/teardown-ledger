@@ -230,14 +230,18 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       const cwd = await $.session.cwd()
       const isSame = (a: Thing, b: Thing) => a.kind === b.kind && a.handle === b.handle
-      await change($, list => [
-        ...list.filter(o => !found.some(r => r.clears(o))),
-        ...drafts
-          .filter((d, i) => !list.some(o => isSame(o, d)) && drafts.findIndex(o => isSame(o, d)) === i)
-          // A check clears what the same command made only when it comes after it.
-          .filter(d => !found.some(r => r.part > d.part && r.clears(d)))
-          .map(({ part, ...d }, i) => ({ ...d, id: `${at}-${i}`, at, cwd, ...(e.agentId !== undefined && { isAgent: true as const }) })),
-      ])
+      await change($, list => {
+        // An entry this command's check settled is no twin of what the command then started.
+        const kept = list.filter(o => !found.some(r => r.clears(o)))
+        return [
+          ...kept,
+          ...drafts
+            .filter((d, i) => !kept.some(o => isSame(o, d)) && drafts.findIndex(o => isSame(o, d)) === i)
+            // A check clears what the same command made only when it comes after it.
+            .filter(d => !found.some(r => r.part > d.part && r.clears(d)))
+            .map(({ part, ...d }, i) => ({ ...d, id: `${at}-${i}`, at, cwd, ...(e.agentId !== undefined && { isAgent: true as const }) })),
+        ]
+      })
     }
     await sweep($)
     return ran
