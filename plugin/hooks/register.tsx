@@ -247,7 +247,8 @@ export const register: Register = (on, options) => {
             .filter((d, i) => !kept.some(o => isSame(o, d)) && drafts.findIndex(o => isSame(o, d)) === i)
             // A check clears what the same command made only when it comes after it.
             .filter(d => !found.some(r => r.part > d.part && r.clears(d)))
-            .map(({ part, ...d }, i) => ({ ...d, id: `${at}-${i}`, at, cwd, ...(e.agentId !== undefined && { isAgent: true as const }) })),
+            // Calls run side by side read one clock: numbered from 0 each, their entries share an id, and a Dismiss or a sweep of one takes the other.
+            .map(({ part, ...d }, i) => ({ ...d, id: `${at}-${list.length + i}`, at, cwd, ...(e.agentId !== undefined && { isAgent: true as const }) })),
         ]
       })
     }

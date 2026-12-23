@@ -944,3 +944,19 @@ test('a background command is named past a variable set to a quoted value with a
   await call($, { ...sh('TOKEN="abc s3cret"; node b.js'), run_in_background: true })
   expect(await listed($)).toEqual(['node b.js'])
 })
+
+test('entries made by two commands in one millisecond are told apart: one is dismissed, or swept, without the other', async ($, on) => {
+  const sh = engine(on)
+  await Promise.all([call($, sh('mkdir /tmp/v-a')), call($, sh('mkdir /tmp/v-b'))])
+  await Promise.all([call($, sh('node a.js &')), call($, sh('node b.js &'))])
+
+  sh.gone.add('/tmp/v-a')
+  await call($, sh('echo hi', { out: 'hi' }))
+  expect(await listed($)).toEqual(['/tmp/v-b', 'node a.js', 'node b.js'])
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const dismiss = await pane.findAll({ type: 'Button', text: /^Dismiss$/ })
+  await pane.press({ key: dismiss[1]?.key ?? '' })
+  await pane.unmount()
+  expect(await listed($)).toEqual(['/tmp/v-b', 'node b.js'])
+})
