@@ -126,20 +126,23 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
 }
 
 // A column that holds several words: with one before PID, the pid's cell cannot be told by counting.
-const WORDY = /^(?:STARTED|LSTART|COMMAND|CMD|ARGS)$/
+const WORDY = /^(?:STARTED|LSTART|COMMAND|CMD|ARGS|COMM|UCOMM)$/
 
-// A failed kill, an echo or a PPID column names the pid too: only the cell under PID is its row.
+// Column names and nothing else: an echo that says PID, or a row whose command holds the word, is no header.
+const isHeader = (l: string) => /(?:^|\s)PID(?:\s|$)/.test(l) && l.split(/\s+/).every(c => /^[A-Z%]+$/.test(c))
+
+// A failed kill, an echo or a PPID column names the pid too: its row opens with it, or holds it under PID.
 const isRowed = (lines: readonly string[], pid: string) => {
   let at = -1
   let isLoose = false
   return lines.some(l => {
     const cells = l.split(/\s+/)
-    if (cells.includes('PID')) {
+    if (isHeader(l)) {
       at = cells.indexOf('PID')
       isLoose = cells.slice(0, at).some(c => WORDY.test(c))
       return false
     }
-    return at >= 0 && (isLoose ? cells.includes(pid) : cells[at] === pid)
+    return cells[0] === pid || (at >= 0 && (isLoose ? cells.includes(pid) : cells[at] === pid))
   })
 }
 
@@ -173,10 +176,10 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     }
     if (w[0] === 'ps') {
       const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
-      if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !has(/\bPID\b/)) return []
+      if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !lines.some(isHeader)) return []
       // A ps that may have been skipped answers only when every ps of the command printed its header.
-      const asked = parts.filter(q => /^ps(?:\s|$)/.test(q.text) && q.after !== '|' && q.after !== '|&').length
-      if (!isSure && lines.filter(l => /(?:^|\s)PID(?:\s|$)/.test(l)).length < asked) return []
+      const asked = parts.filter(q => /^ps(?:\s|$)/.test(q.text)).length
+      if (!isSure && lines.filter(isHeader).length < asked) return []
       const gone = pids.filter(x => !isRowed(lines, x))
       if (gone.length === 0) return []
       return [{ part, clears: x => x.pid !== undefined && gone.includes(x.pid) }]

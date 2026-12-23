@@ -1140,3 +1140,22 @@ test('a session on another tmux socket is not listed, and a command that talks t
   await call($, sh('tmux capture-pane -p -S -50 -t probe; tmux kill-session -t probe; tmux has-session -t probe', { fail: "Exit code 1\ncan't find session: probe" }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a ps row opens with the pid, header or none, and a header is a line of column names only', async ($, on) => {
+  const sh = engine(on, ['4242', '4243', '4244', '4245', '4246', '4247'].map(job))
+  await call($, sh('ps -p 4242 -o pid= && echo "PID 4242 still running"', { out: '4242\nPID 4242 still running' }))
+  await call($, sh('echo -n "server: "; ps -p 4243', { out: 'server:   PID TTY           TIME CMD\n 4243 ttys001    0:00.10 node 4243.js' }))
+  await call($, sh('ps -p 4244', { out: `${PS}\n 4244 ??         0:00.02 grep --line-buffered PID app.log` }))
+  await call($, sh('ps -o comm,pid -p 4245', { out: 'COMM               PID\nnpm exec @notion 4245' }))
+  await call($, sh('ps -p 4246 || echo "PID 4246 is gone"', { out: 'PID 4246 is gone', err: '(eval):1: command not found: ps' }))
+  await call(
+    $,
+    sh('test -f /tmp/go && ps -p 4247; ps aux | head -2', {
+      out: 'USER               PID  %CPU %MEM      VSZ    RSS   TT  STAT STARTED      TIME COMMAND\nroot                 1   0.0  0.1 426948928  14496   ??  Ss   20Oct26   9:01.15 /sbin/launchd',
+    }),
+  )
+  expect(await listed($, 'check')).toEqual(['ps -p 4242', 'ps -p 4243', 'ps -p 4244', 'ps -p 4245', 'ps -p 4246', 'ps -p 4247'])
+
+  await call($, sh('ps -f -p 4242; ps -p 4243 -o pid=,command=', { out: '  UID   PID  PPID   C STIME   TTY           TIME CMD\n 4243 node 4243.js' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 4243', 'ps -p 4244', 'ps -p 4245', 'ps -p 4246', 'ps -p 4247'])
+})
