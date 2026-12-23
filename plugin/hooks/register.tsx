@@ -19,8 +19,8 @@ const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 const NO_SERVER = /no server running|error connecting to/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
-// What opens a block the shell may skip or never call: a keyword, a `{` group or function body, a `(` group after `&&` or `||`.
-const BLOCK = /^[({\s]*(?:if|while|until|for|case|select|function)(?:\s|$)|(?:^|[\s)])\{(?:\s|$)/
+// A keyword that opens a block the shell may skip; a `{` group, a function body and any `(` are counted beside it.
+const OPENS = /^(?:[({\s!]|time\s|(?:\w+=)?\$\()*(?:if|while|until|for|case|select)(?:\s|$)/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
@@ -148,7 +148,19 @@ const isRowed = (lines: readonly string[], pid: string) => {
 
 const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] => {
   const has = (re: RegExp) => lines.some(l => re.test(l))
-  const isFlat = !parts.some(p => BLOCK.test(mask(p.text)) || (p.text.startsWith('(') && (p.before === '&&' || p.before === '||')))
+  const count = (s: string, re: RegExp) => s.match(re)?.length ?? 0
+  // How many blocks are open where each part starts: a check inside one may be skipped, never called, or have its output kept.
+  let depth = 0
+  let isWhole = true
+  const inside = parts.map(p => {
+    const m = mask(p.text)
+    const was = depth
+    depth += Number(OPENS.test(m)) + count(m, /(?:^|[\s)])\{(?=\s|$)/g) + count(m, /\(/g)
+    depth -= Number(/^(?:fi|done|esac)(?![\w-])/.test(m)) + count(m, /(?:^|\s)\}(?=[\s;)]|$)/g) + count(m, /\)/g)
+    isWhole &&= depth >= 0
+    return was
+  })
+  isWhole &&= depth === 0
 
   return parts.flatMap((p, part): Receipt[] => {
     const text = p.text.replace(/\s2>\s*(?:&1|\/dev\/null)/g, '')
@@ -157,8 +169,8 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     const flags = w.slice(1).filter(x => x.startsWith('-'))
     const args = w.slice(1).filter(x => !x.startsWith('-'))
     // A check that prints nothing either way proves absence only where it must have run.
-    const isPastExit = parts.slice(0, part).some(q => /^(?:exit|return)(?:\s|$)/.test(q.text))
-    const isSure = isFlat && !isPastExit && ['', ';', '\n', '&'].includes(p.before)
+    const isPastExit = parts.slice(0, part).some(q => /^(?:(?:then|else|do|[{(!])\s*)*(?:exit|return)(?![\w-])/.test(q.text))
+    const isSure = isWhole && inside[part] === 0 && !isPastExit && ['', ';', '\n', '&'].includes(p.before)
     // With its errors hidden, a tool the shell could not find leaves only the exit code.
     const isLost = /\s2>\s*\/dev\/null/.test(p.text) && lines.includes('Exit code 127')
 

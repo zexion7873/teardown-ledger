@@ -1159,3 +1159,24 @@ test('a ps row opens with the pid, header or none, and a header is a line of col
   await call($, sh('ps -f -p 4242; ps -p 4243 -o pid=,command=', { out: '  UID   PID  PPID   C STIME   TTY           TIME CMD\n 4243 node 4243.js' }))
   expect(await listed($, 'check')).toEqual(['ps -p 4243', 'ps -p 4244', 'ps -p 4245', 'ps -p 4246', 'ps -p 4247'])
 })
+
+test('a silent check counts outside every block of its command, and not inside one, in a captured group, or past an exit in one', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("gone() (\n  pgrep -f 'npm run watch'\n)"))
+  await call($, sh('left=$(\n  pgrep -f \'npm run watch\'\n)\necho "left: $left"', { out: 'left: 82110' }))
+  await call($, sh("if [ ! -d web ]; then exit 1; fi; pgrep -f 'npm run watch'", SILENT))
+  await call($, sh('while true; do\n  lsof -i :5173\n  break\ndone', SILENT))
+  await call($, sh('case $MODE in\n  stop) pkill -f vite ;;\nesac\nlsof -i :5173', SILENT))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+
+  await call($, sh("pkill -f 'npm run watch'; while pgrep -f 'npm run watch' > /dev/null; do sleep 0.5; done; pgrep -f 'npm run watch'", SILENT))
+  await call($, sh('if [ -f .dev.pid ]; then kill "$(cat .dev.pid)"; rm .dev.pid; fi\nsleep 1\nlsof -i :5173', SILENT))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
+
+test('a silent check before a block, or after a function the command defines and calls, counts', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("pgrep -f 'npm run watch'; if [ $? -ne 0 ]; then echo gone; fi", { out: 'gone' }))
+  await call($, sh('stop() { pkill -f "$1"; }; stop vite; sleep 1; lsof -i :5173 || { echo free; }', { out: 'free' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
