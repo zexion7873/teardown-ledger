@@ -1127,3 +1127,16 @@ test('a check that hangs on && across a line break, follows an exit, or is a ps 
   await call($, sh('kill 4242 && sleep 1 && ps -p 4242', { fail: `Exit code 1\n${PS}` }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a session on another tmux socket is not listed, and a command that talks to one settles no session', async ($, on) => {
+  const sh = engine(on, [session('probe')])
+  await call($, sh('tmux -L qa new-session -d -s other'))
+  await call($, sh('tmux -S /tmp/qa.sock new -d -s other'))
+  await call($, sh('tmux -L qa kill-server; tmux has-session -t probe', { err: 'error connecting to /private/tmp/tmux-501/qa (No such file or directory)' }))
+  await call($, sh('tmux -L qa kill-session -t probe; tmux has-session -t probe', { err: "can't find session: probe" }))
+  await call($, sh('tmux -L qa kill-server; tmux ls', { out: 'other: 1 windows (created Mon Nov 16 15:00:00 2026)', err: 'no server running on /private/tmp/tmux-501/qa' }))
+  expect(await listed($)).toEqual(['probe'])
+
+  await call($, sh('tmux capture-pane -p -S -50 -t probe; tmux kill-session -t probe; tmux has-session -t probe', { fail: "Exit code 1\ncan't find session: probe" }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

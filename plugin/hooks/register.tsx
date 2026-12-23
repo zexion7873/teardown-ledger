@@ -72,6 +72,12 @@ const tidy = (text: string) =>
 // macOS spells one temp folder two ways.
 const bare = (path: string) => path.replace(/^\/private(?=\/(?:tmp|var)\/)/, '').replace(/\/+$/, '')
 
+// Another socket is another server: its sessions, and its having no server, say nothing of the default one's.
+const isElsewhere = (w: readonly string[]) => {
+  const verb = w.findIndex((x, i) => i > 0 && !x.startsWith('-') && !/^-[LSfcT]$/.test(w[i - 1] ?? ''))
+  return w[0] === 'tmux' && w.slice(1, verb < 0 ? undefined : verb).some(x => /^-[LS]/.test(x))
+}
+
 const spawned = (command: string, parts: readonly Part[], isBackground: boolean, lines: readonly string[]): Draft[] => {
   const found: Draft[] = []
   const jobs: Draft[] = []
@@ -84,7 +90,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   parts.forEach((p, part) => {
     const w = words(p.text)
     if (p.after === '&' && !isAwaited) job(p, part)
-    if (w[0] === 'tmux' && (w.includes('new-session') || w.includes('new'))) {
+    if (w[0] === 'tmux' && !isElsewhere(w) && (w.includes('new-session') || w.includes('new'))) {
       const name = w.includes('-s') ? w[w.indexOf('-s') + 1] : undefined
       if (name !== undefined && !name.includes('$')) found.push({ kind: 'tmux', handle: name, part })
     }
@@ -181,6 +187,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       if (port === undefined || !isRead || !isSure || isLost || has(/^COMMAND\b|^\d+$|lsof:|command not found: lsof/)) return []
       return [{ part, clears: x => x.port === port }]
     }
+    if (w[0] === 'tmux' && parts.some(q => isElsewhere(words(q.text)))) return []
     if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t') {
       const name = w[3]?.replace(/^=|:$/g, '')
       if (!has(NO_SERVER) && !lines.includes(`can't find session: ${name}`)) return []
