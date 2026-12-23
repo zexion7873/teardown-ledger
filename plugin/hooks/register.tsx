@@ -128,7 +128,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
       // `-t NAME`: macOS makes NAME.random, GNU fills the X's NAME ends in; both under a temp root, where a project's NAME.json is not.
       const [, stem, filled] = /\s-\w*t\s+["']?([\w.-]+?)(X{3,})?(?![\w.-])/.exec(p.text) ?? []
       const root = '^/(?:tmp|var/tmp|var/folders)/(?:.*/)?'
-      const named = stem === undefined ? /\/tmp\.\w+$/ : new RegExp(`${root}${stem.replace(/\./g, '\\.')}${filled === undefined ? '\\.' : ''}[\\w.]+$`)
+      const named = stem === undefined ? /\/tmp\.\w+$/ : new RegExp(`${root}${stem.replace(/\./g, '\\.')}${filled === undefined ? '\\.[A-Za-z0-9]{6,}' : '[\\w.]+'}$`)
       const isMade = (l: string) => (prefix === undefined ? named.test(l) : l.startsWith(bare(prefix)) && !l.slice(bare(prefix).length + 1).includes('/'))
       // The folder printed again with a slash is the same folder; a path under it is something put inside.
       const hits = new Set(lines.filter(l => /^\/\S+$/.test(l) && isMade(bare(l))).map(l => l.replace(/\/+$/, '')))

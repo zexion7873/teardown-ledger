@@ -1521,3 +1521,11 @@ test('tmux ls: a session whose line is glued behind a label or a body is still l
   await call($, sh('curl -s localhost:3000/health; tmux ls', { out: `{"status":"ok"}build: ${at}\nweb-dev: ${at}` }))
   expect(await listed($)).toEqual(['build'])
 })
+
+test('mktemp -t: a file inside the folder, named as the folder was asked to be, is not taken for the folder', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('d=$(mktemp -d -t build); make > "$d/build.log" 2>&1; echo "$d/build.log"', { out: '/var/folders/mg/x1/T/build.TDL1EL7TO1/build.log' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+  await call($, sh('mktemp -d -t build', { out: '/var/folders/mg/x1/T/build.TDL1EL7TO1' }))
+  expect(await listed($)).toEqual(['/var/folders/mg/x1/T/build.TDL1EL7TO1'])
+})
