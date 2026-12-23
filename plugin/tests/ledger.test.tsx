@@ -1431,3 +1431,12 @@ test('a check that ends a call that did not fail found something, however its an
   await call($, sh('ssh build-box tmux ls; tmux has-session -t probe', { err: 'no server running on /tmp/tmux-1000/default' }))
   expect(await listed($)).toEqual(['npm run dev', 'npm run watch', 'probe'])
 })
+
+test('a pid that may hide at the end of another line keeps the entry with no pid: pgrep may have printed more than the listed pids', async ($, on) => {
+  const sh = engine(on, [
+    { id: 'w', at: 0, cwd: '/repo', kind: 'process', handle: 'node idle.js --worker' },
+    { id: 's', at: 0, cwd: '/repo', kind: 'process', handle: 'node idle.js --server', pid: '30479' },
+  ])
+  await call($, sh('curl -s localhost:18765/health; pgrep -f "node idle"', { out: '{"status":"ok"}30478\n30479' }))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'node idle\\.js --worker'", 'ps -p 30479'])
+})

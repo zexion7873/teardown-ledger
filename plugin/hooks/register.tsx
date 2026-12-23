@@ -224,7 +224,9 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
       const isKnown = alive.every(pid => list.some(x => isMatch(x) && x.pid === pid))
       // A pgrep that sees the job this command started prints its pid a second time: once is the echo alone, and its silence says nothing.
       const isBlind = list.some(x => x.part !== undefined && x.part < part && isMatch(x) && x.pid !== undefined && alive.filter(pid => pid === x.pid).length < 2)
-      return isKnown && !isBlind ? [{ part, clears: x => isMatch(x) && (alive.length === 0 || x.pid === undefined) }] : []
+      // A line that ends in a digit and opens with none may hold a pid glued to other output: then not every match is known.
+      const isHidden = alive.length > 0 && lines.some(l => /^\D.*\d$/.test(l) && !/^Exit code \d+$/.test(l))
+      return isKnown && !isBlind && !isHidden ? [{ part, clears: x => isMatch(x) && (alive.length === 0 || x.pid === undefined) }] : []
     }
     if (w[0] === 'ps') {
       const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
