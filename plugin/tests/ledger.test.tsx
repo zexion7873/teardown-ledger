@@ -1460,3 +1460,9 @@ test('tmux: a session started as the last word of a subshell is named without th
   await call($, sh('(cd /tmp && tmux new-session -d -s web)'))
   expect(await listed($, 'check')).toEqual(["tmux has-session -t 'web'"])
 })
+
+test('a ps whose format has no pid column says nothing of its pid, whatever header another ps prints', async ($, on) => {
+  const sh = engine(on, [SEEDED[0], { id: 'x', at: 0, cwd: '/repo', kind: 'process', handle: 'node old.js', pid: '99999' }])
+  await call($, sh('ps -p 4242 -o command=; ps -p 99999', { fail: 'Exit code 1\nnode server.js\n  PID TTY           TIME CMD' }))
+  expect(await listed($)).toEqual(['node server.js'])
+})

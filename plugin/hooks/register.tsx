@@ -230,6 +230,9 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     }
     if (w[0] === 'ps') {
       const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
+      // With no pid column there is no row to find: that ps cannot show its pid gone.
+      const columns = w.flatMap((x, i) => (w[i - 1] === '-o' ? x.split(',') : /^-o./.test(x) ? x.slice(2).split(',') : []))
+      if (columns.length > 0 && !columns.some(c => /^pid(?:=|$)/i.test(c))) return []
       if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !lines.some(isHeader)) return []
       // A ps that may have been skipped answers only when every ps of the command printed its header.
       const asked = parts.filter(q => /^ps(?:\s|$)/.test(q.text)).length
