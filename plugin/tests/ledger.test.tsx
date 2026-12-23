@@ -1560,3 +1560,13 @@ test('the path of a folder mktemp made, echoed before the job, is no number: the
   await call($, sh("D=$(mktemp -d /tmp/tlw.XXXXXX); echo $D; cd $D; python3 /tmp/srv.py > log 2>&1 & echo $!; sleep 1; curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000", { out: '/tmp/tlw.FnJa8F\n87981\n200' }))
   expect(await listed($, 'check')).toEqual(['ps -p 87981', "ls -d '/tmp/tlw.FnJa8F'"])
 })
+
+test('the pid file is found where its name ends at a `;`, a `)` or a quote, is appended to, or is written from the variable that holds the pid', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('node a.js > a.log 2>&1 & echo $! > app.pid; cat app.pid', { out: '85958' }))
+  await call($, sh('node b.js > b.log 2>&1 & echo $! > "b.pid"; sleep 0.3; cat b.pid', { out: '85959' }))
+  await call($, sh('node c.js > c.log 2>&1 & echo $! >> pids; cat pids', { out: '85960' }))
+  await call($, sh('(node d.js > d.log 2>&1 & echo $! > d.pid); sleep 0.5; cat d.pid', { out: '85961' }))
+  await call($, sh('node e.js > e.log 2>&1 &\nPID=$!\necho $PID > e.pid\ncat e.pid', { out: '85962' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 85958', 'ps -p 85959', 'ps -p 85960', 'ps -p 85961', 'ps -p 85962'])
+})

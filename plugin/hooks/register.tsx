@@ -148,9 +148,10 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   const kept = /\b(\w+)=\$\([^)]*\becho\s+"?\$\{?!\}?"?\s*\)/.exec(command)?.[1]
   const held = kept ?? /\b(\w+)="?\$\{?!\}?"?/.exec(command)?.[1] ?? '!'
   // `echo $! > FILE; cat FILE` prints the pid too: the cat stands for the echo.
-  const file = /\becho\s+"?\$\{?!\}?"?\s*>\s*(\S+)/.exec(command)?.[1]
+  const written = new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?\\s*>>?\\s*(\\S+?)[)}]*$`)
+  const file = parts.map(p => words(written.exec(p.text)?.[1] ?? '')[0]).find(f => f !== undefined)
   const said = new RegExp(`^echo\\s+"?\\$\\{?(?:${kept === undefined ? '!|' : ''}${held})\\}?"?\\)?$`)
-  const echo = parts.findIndex(p => said.test(p.text) || (file !== undefined && p.text === `cat ${file}`))
+  const echo = parts.findIndex(p => said.test(p.text) || (file !== undefined && words(p.text.replace(/[)}]+$/, '')).join(' ') === `cat ${file}`))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
   // A list that ends in `&` runs in the background whole: what `build && serve &` prints comes after the echo.
