@@ -960,3 +960,17 @@ test('entries made by two commands in one millisecond are told apart: one is dis
   await pane.unmount()
   expect(await listed($)).toEqual(['/tmp/v-b', 'node b.js'])
 })
+
+test('mktemp -d -t records the folder made under the name it was given, and no other path that was printed', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('d=$(mktemp -d -t qa); echo "$d"; pwd', { out: '/var/folders/zz/T/qa.3fBPvQzfAe\n/repo/qatools' }))
+  await call($, sh('d=$(mktemp -dt run); echo "$d"', { out: '/var/folders/zz/T/run.FSDFs9hEXf' }))
+  await call($, sh('d=$(mktemp -d -t probe.XXXXXX); echo "$d"', { out: '/var/folders/zz/T/probe.XXXXXX.35MEOClkrt' }))
+  await call($, sh('d=$(mktemp -d -t gnu.XXXXXX); echo "$d"', { out: '/tmp/gnu.a1B2c3' }))
+  expect(await listed($)).toEqual([
+    '/var/folders/zz/T/qa.3fBPvQzfAe',
+    '/var/folders/zz/T/run.FSDFs9hEXf',
+    '/var/folders/zz/T/probe.XXXXXX.35MEOClkrt',
+    '/tmp/gnu.a1B2c3',
+  ])
+})

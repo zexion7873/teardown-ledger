@@ -89,9 +89,12 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     if (w[0] === 'mkdir') {
       for (const arg of w.slice(1)) if (TMP.test(arg)) found.push({ kind: 'dir', handle: arg.replace(/\/+$/, ''), part })
     }
-    if (/\bmktemp\b.*\s-\w*d\b/.test(p.text)) {
+    if (/\bmktemp\b.*\s-\w*d\w*\b/.test(p.text)) {
       const prefix = /(\/\S*?)X{3,}/.exec(p.text)?.[1]
-      const isMade = (l: string) => (prefix === undefined ? /\/tmp\.\w+$/.test(l) : bare(l).startsWith(bare(prefix)))
+      // `-t NAME`: macOS makes NAME.random, GNU fills the X's NAME ends in; both under the temp root.
+      const [, stem, filled] = /\s-\w*t\s+([\w.-]+?)(X{3,})?(?![\w.-])/.exec(p.text) ?? []
+      const named = stem === undefined ? /\/tmp\.\w+$/ : new RegExp(`/${stem.replace(/\./g, '\\.')}${filled === undefined ? '\\.' : ''}[\\w.]+$`)
+      const isMade = (l: string) => (prefix === undefined ? named.test(l) : bare(l).startsWith(bare(prefix)))
       for (const l of lines) if (/^\/\S+$/.test(l) && isMade(l)) found.push({ kind: 'dir', handle: l, part })
     }
   })
