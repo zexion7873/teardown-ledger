@@ -17,7 +17,8 @@ const KIND = { process: 'process', tmux: 'tmux session', dir: 'temp folder' } as
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"|(?<![^\s;&|(])#.*/g
 const PORT = /(?:--port[=\s]|\bPORT=|localhost:|127\.0\.0\.1:|0\.0\.0\.0:|http\.server\s)(\d{2,5})\b/
 const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
-const NO_SERVER = /no server running|error connecting to/
+// The line names the socket: another server's absence, or a socket the caller may not open, says nothing of this one's sessions.
+const NO_SERVER = /^(?:no server running on \S+\/default|error connecting to \S+\/default \(No such file or directory\))$/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 // A keyword that opens a block the shell may skip; a `{` group, a function body and any `(` are counted beside it.
@@ -81,10 +82,7 @@ const tidy = (text: string) =>
 const bare = (path: string) => path.replace(/^\/private(?=\/(?:tmp|var)\/)/, '').replace(/\/+$/, '')
 
 // Another socket is another server: its sessions, and its having no server, say nothing of the default one's.
-const isElsewhere = (w: readonly string[]) => {
-  const verb = w.findIndex((x, i) => i > 0 && !x.startsWith('-') && !/^-[LSfcT]$/.test(w[i - 1] ?? ''))
-  return w[0] === 'tmux' && w.slice(1, verb < 0 ? undefined : verb).some(x => /^-[LS]/.test(x))
-}
+const ELSEWHERE = /\btmux(?:\s+-\w*[cfT]\s+\S+|\s+-[2CDlNuUv]+)*\s+-\w*[LS]|\bTMUX_TMPDIR=/
 
 const spawned = (command: string, parts: readonly Part[], isBackground: boolean, lines: readonly string[]): Draft[] => {
   const found: Draft[] = []
@@ -98,7 +96,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   parts.forEach((p, part) => {
     const w = words(p.text)
     if (p.after === '&' && !isAwaited) job(p, part)
-    if (w[0] === 'tmux' && !isElsewhere(w) && (w.includes('new-session') || w.includes('new'))) {
+    if (w[0] === 'tmux' && !ELSEWHERE.test(mask(p.text)) && (w.includes('new-session') || w.includes('new'))) {
       const name = w.includes('-s') ? w[w.indexOf('-s') + 1] : undefined
       if (name !== undefined && !name.includes('$')) found.push({ kind: 'tmux', handle: name, part })
     }
@@ -213,7 +211,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       if (port === undefined || !isRead || !isSure || isLost || has(/^COMMAND\b|^\d+$|lsof:|command not found: lsof/)) return []
       return [{ part, clears: x => x.port === port }]
     }
-    if (w[0] === 'tmux' && parts.some(q => isElsewhere(words(q.text)))) return []
+    if (w[0] === 'tmux' && parts.some(q => ELSEWHERE.test(mask(q.text)))) return []
     if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t') {
       const name = w[3]?.replace(/^=|:$/g, '')
       if (!has(NO_SERVER) && !lines.includes(`can't find session: ${name}`)) return []
@@ -311,7 +309,10 @@ export const register: Register = (on, options) => {
         // An entry this command's check settled is no twin of what the command then started.
         const kept = list.filter(o => !found.some(r => r.clears(o)))
         // A check clears what the same command made only when it comes after it: a twin started past the check lives.
-        const made = drafts.filter(d => !found.some(r => r.part > d.part && r.clears(d)))
+        // A message the same tool could have printed before the thing was made is not about it.
+        const tool = (p: Part | undefined) => words(p?.text ?? '')[0]?.replace(/^stat$/, 'ls')
+        const isOld = (r: Receipt, d: Draft) => parts.slice(0, d.part).some(q => tool(q) === tool(parts[r.part]))
+        const made = drafts.filter(d => !found.some(r => r.part > d.part && r.clears(d) && !isOld(r, d)))
         return [
           ...kept,
           ...made
