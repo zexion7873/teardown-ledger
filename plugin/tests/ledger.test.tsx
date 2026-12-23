@@ -1326,3 +1326,16 @@ test('a test command that fails on a missing operand ran what stood before it, u
   await call($, sh('ps -p 4242; [ $(lsof -ti :59123) = "" ] && echo "port free"', { fail: 'Exit code 2\n  PID TTY           TIME CMD\n(eval):1: parse error: condition expected: =' }))
   expect(await listed($)).toEqual(['sleep 47'])
 })
+
+test('the line that closes a heredoc is no command: a job started after it keeps the pid it echoes', async ($, on) => {
+  const sh = engine(on)
+  await call(
+    $,
+    sh("cat > /tmp/qa-server.py <<'EOF'\nimport http.server\nEOF\npython3 /tmp/qa-server.py > /tmp/qa-server.log 2>&1 &\necho $!\nsleep 1\ncurl -s -o /dev/null -w '%{http_code}\\n' localhost:8765", {
+      out: '21544\n200',
+    }),
+  )
+  expect(await listed($, 'check')).toEqual(['ps -p 21544'])
+  await call($, sh('kill 21544; sleep 1; ps -p 21544', { fail: 'Exit code 1\n  PID TTY           TIME CMD' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

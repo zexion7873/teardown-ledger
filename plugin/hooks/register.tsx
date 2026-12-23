@@ -34,7 +34,7 @@ const armed = atom({ plugin: 'teardown-ledger', key: 'armed' } as const, false, 
 const BODY = '\0'
 const NOTE = '\x01'
 const JOIN = '\x02'
-const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
+const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?[ \t]*\3[ \t]*)(?=\n|$)/g
 
 // A `<<` in a comment or a plain quoted string is text. Inside double quotes only `$(` reopens the shell, as in `-m "$(cat <<'EOF'`.
 const isText = (before: string) => {
