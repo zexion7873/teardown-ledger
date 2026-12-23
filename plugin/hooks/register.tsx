@@ -87,6 +87,7 @@ const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
 // Prints no number of its own: nothing at all, or only into a file.
 const QUIET = /^(?:sleep|disown|(?:xargs\s+)?kill|pkill|rm|mkdir|touch|true|:)(?:\s|$)|\s(?:1?>>?|&>)\s*[^&\s]/
 // One line of plain words: text with a letter or a sign in it, and nothing the shell fills in.
+const GLUES = /^(?:(?:echo|print)\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/
 const WORDS = /^echo\s+(?!-)[^$`\\\n]*[^\s\d$`\\'"][^$`\\\n]*$/
 
 const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'))
@@ -149,7 +150,9 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
   // zsh prints 0 for `$!` when the job was started inside a subshell that has closed.
-  if (only !== undefined && jobs.length === 1 && pid !== undefined && pid !== '0') only.pid = pid
+  // Captured by `$(`, piped on, standing before the job or behind a label with no line break, the echo puts no pid on a line of its own.
+  const isShown = echo > (only?.part ?? -1) && parts[echo]?.after !== '|' && !/\$\([^)]*\becho\s+"?\$\{?!/.test(command) && !parts.slice(0, echo).some(p => GLUES.test(p.text))
+  if (only !== undefined && jobs.length === 1 && pid !== undefined && pid !== '0' && isShown) only.pid = pid
   return [...jobs, ...found]
 }
 
@@ -199,7 +202,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     // A check that prints nothing either way proves absence only where it must have run.
     const isPastExit = parts.slice(0, part).some(q => /^(?:(?:then|else|do|[{(!])\s*)*(?:exit|return)(?![\w-])/.test(q.text))
     // Text printed with no line break glues itself to the check's first line, and a pid or a header is read at a line's start.
-    const isGlued = parts.slice(0, part).some(q => /^(?:(?:echo|print)\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/.test(q.text))
+    const isGlued = parts.slice(0, part).some(q => GLUES.test(q.text))
     const isSure = isWhole && inside[part] === 0 && !isPastExit && !isGlued && ['', ';', '\n', '&'].includes(p.before)
     // 126 and up: a tool was not found or the shell was killed. With errors hidden, the code is all that says so.
     const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l) || (/^\(eval\):\d+: /.test(l) && !GOES_ON.test(l)))

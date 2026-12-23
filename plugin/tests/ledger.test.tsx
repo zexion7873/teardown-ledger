@@ -1483,3 +1483,13 @@ test('a ps behind && is answered by the plain header, which a ps with a format o
   await call($, sh('kill 4242 && sleep 1 && ps -p 4242; ps aux | grep "node server" | grep -v grep', { out: '  PID TTY           TIME CMD' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('an echo of the pid that is captured, piped on, placed before the job or glued to a label gives the entry no pid', async ($, on) => {
+  const sh = engine(on)
+  const code = "curl -s -o /dev/null -w '%{http_code}\\n' localhost:3000"
+  await call($, sh(`PID=$(nohup node server.js > /dev/null 2>&1 & echo $!); echo "started $PID"; sleep 2; ${code}`, { out: 'started 51234\n200' }))
+  await call($, sh(`npm run dev > /tmp/dev.log 2>&1 & printf 'pid: '; echo $!; sleep 2; ${code}`, { out: 'pid: 51300\n200' }))
+  await call($, sh('PID=$(cat /tmp/w.pid); echo $PID; kill $PID; node worker.js > /tmp/w.log 2>&1 & PID=$!; echo $PID > /tmp/w.pid', { out: '4242' }))
+  await call($, sh(`node api.js > /tmp/api.log 2>&1 & echo $! | tee /tmp/api.pid > /dev/null; sleep 1; ${code}`, { out: '200' }))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'node server\\.js'", "pgrep -f 'npm run dev'", "pgrep -f 'node worker\\.js'", "pgrep -f 'node api\\.js'"])
+})
