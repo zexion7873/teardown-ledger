@@ -1384,3 +1384,9 @@ test('a check after the kill settles what the command started, though the same t
   await call($, sh('tmux kill-session -t qa; tmux new-session -d -s qa; tmux has-session -t qa', { err: "can't find session: qa" }))
   expect(await listed($)).toEqual(['qa'])
 })
+
+test('a pgrep that does not print the job its own command just started and echoed cannot see that text, and settles nothing', async ($, on) => {
+  const sh = engine(on, [{ id: 'w', at: 0, cwd: '/repo', kind: 'process', handle: 'python3 worker.py' }])
+  await call($, sh('python3 worker.py & echo $!; sleep 1; pgrep -f "python3 worker.py"', { fail: 'Exit code 1\n16918' }))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'python3 worker\\.py'", 'ps -p 16918'])
+})
