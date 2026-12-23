@@ -49,25 +49,40 @@ network requests.
 | runs `mktemp -d` and prints the path it made | a temp folder |
 
 A process also keeps its pid when the command starts one job and echoes `$!`
-by itself: `echo $!`, or `PID=$!` and later `echo $PID`. The pid is the first
-bare number printed when nothing before that echo prints, so a status code
-printed after it is not mistaken for it; behind a command that prints, a
-number counts only if it is the one bare number there is. `$!` sent to a file
-or printed inside a label keeps no pid. A process keeps its port when the text
-names one (`--port N`, `PORT=N`, `localhost:N`, `http.server N`).
+by itself: `echo $!`, or `PID=$!` and later `echo $PID`, in a subshell too. The
+pid is the first bare number printed when nothing before that echo prints (a
+job put in the background, `cd`, `sleep`, `kill`, a command whose output goes
+to a file), so a status code printed after it is not mistaken for it; behind a
+command that may print, a number counts only if it is the one bare number
+there is. `$!` sent to a file or printed inside a label keeps no pid, and `0`,
+which zsh prints for a job started in a subshell that has closed, is no pid. A
+process keeps its port when the text names one (`--port N`, `PORT=N`,
+`localhost:N`, `http.server N`).
 
 The same job seen again is one entry, unless its pid differs: a server started
 again under a new pid is a second entry, and each settles by its own check.
-Run the same background command three times and three entries stand until
-something shows them gone, because the ledger cannot tell a dead one from a
-live one by itself. One `ps -p A,B,C` settles every pid it prints no row for.
+Run the same background command three times, echoing `$!` each time, and three
+entries stand until something shows them gone, because the ledger cannot tell
+a dead one from a live one by itself. One `ps -p A,B,C` settles every pid it
+prints no row for. Started without `echo $!`, the same text is one entry
+however often it runs.
 
-A session made on another tmux socket (`tmux -L`, `tmux -S`) is not recorded:
-the check the ledger offers asks the default server, which never had it.
+A temp folder is listed once, however often its path is printed, and a path
+printed under it is something put inside, not a folder made.
 
-A heredoc's body is not read at all: the `&` in `python3 - <<'EOF'` is
-Python's, and a `tmux new-session` or a `pgrep` written into a script has not
-run. Whatever a `sh <<EOF` body starts is missed for the same reason.
+A session made on another tmux socket is not recorded: the check the ledger
+offers asks the default server, which never had it. Another socket is `-L` or
+`-S` before the tmux command, with other flags glued on or not (`-uL qa`), or
+a `TMUX_TMPDIR=` in the command.
+
+The command is read much as the shell reads it. A comment is left out, so the
+`&` in `# build & test` starts no job and a check named in one settles
+nothing. Lines joined by a backslash are one command. A heredoc's body is not
+read where its delimiter is a plain word, quoted or not (`<<EOF`, `<<'END-SH'`,
+`<<\EOF`): the `&` in `python3 - <<'EOF'` is Python's, and a `tmux new-session`
+or a `pgrep` written into a script has not run. Whatever a `sh <<EOF` body
+starts is missed for the same reason. A command zsh could not parse (`parse
+error near`, `unmatched`) ran nothing, and records and settles nothing.
 
 ## What settles an entry
 
@@ -79,9 +94,10 @@ else settles only by the output of a check:
 | Entry | Check | Settles when |
 | --- | --- | --- |
 | process | `pgrep -f PATTERN` | it prints no pid and PATTERN matches the entry's text |
+| process with no pid | `pgrep -f PATTERN` | every pid it prints already belongs to a listed entry PATTERN matches |
 | process with a pid | `ps -p PID`, `ps -p PID,PID` | its header prints with no row for that pid; given several, each pid without a row |
 | process with a port | `lsof -i :PORT`, `lsof -iTCP:PORT` | it prints nothing; a UDP-only check says nothing of a TCP server |
-| tmux session | `tmux has-session -t NAME` | it prints `can't find session: NAME`, or that no server is running |
+| tmux session | `tmux has-session -t NAME` | it prints `can't find session: NAME`, or that no server is running on the default socket |
 | tmux session | `tmux ls` | it lists the sessions, or no server, without NAME |
 | temp folder | `ls PATH`, `stat PATH` | it prints `No such file or directory` for the folder or one above it |
 
@@ -89,20 +105,36 @@ else settles only by the output of a check:
 print nothing either way, so they count only where they must have run and kept
 their output: not after `&&` or `||` (a line break after either changes
 nothing), not after an `exit` or `return`, not piped, not redirected
-(`2>/dev/null` and `2>&1` aside), not as a background task, not on a call that
-never reached the shell, and not in a command that holds, anywhere, an `if`, a
-loop, a `case`, a `{` group, a function, or a `(` group after `&&` or `||`. An
-`|| echo gone` after one is fine; the check ran first. Neither counts when its
-own tool was not found, with `2>/dev/null` hiding the message or not.
+(`2>/dev/null` and `2>&1` aside), not as a background task, and not inside a
+block the shell may skip or whose output it may keep: an `if`, a loop, a
+`case`, a `{` group, a function body, a `( )` or `$( )` group. A check that
+stands outside every block of its command counts, before the block or after
+it. An `|| echo gone` after one is fine; the check ran first.
 
-`ps` prints a header whenever it runs, so it counts after `&&` as well. Where a
-command holds more `ps` than headers, one of them was skipped, and only a `ps`
-that must have run counts. The pid's row is the line with that pid under the
-header's `PID` column; the pid named elsewhere, by a failed `kill` or an
-`echo`, is no row.
+Neither counts on a call that may not have reached it: one that never reached
+the shell, one zsh could not parse, one whose own tool was not found, or one
+that ended with exit code 126 or more (a tool that could not run, a shell that
+was killed). And neither counts after an `echo -n` or a `printf` with no
+closing line break: the label lands on the check's first line and hides a pid
+or a header behind it.
 
-A command that also talks to another tmux socket (`-L`, `-S`) settles no
-session: whose server answered cannot be told from the output.
+`ps` answers by its header, a line of column names that holds `PID`, so it
+counts after `&&` as well; with the header switched off (`-o pid=`) it settles
+nothing. Where a command holds more `ps` than headers, one of them was
+skipped, and only a `ps` that must have run counts. A pid's row is a line that
+opens with the pid, or holds it under the header's `PID` column. The pid named
+inside another line, by a failed `kill`, is no row; a line that opens with it,
+such as an `echo` of the pid alone, reads as one, and the entry stays.
+
+A tmux message is taken only for what it names. No server counts when the line
+names the default socket (`no server running on .../default`, or `error
+connecting to .../default (No such file or directory)`); another socket's
+absence, or a socket the caller may not open, says nothing. A command that
+also talks to another socket settles no session: whose server answered cannot
+be told from the output. And a message the same tool could have printed before
+a thing was made does not drop it: after `tmux kill-session -t web; tmux
+new-session -d -s web; tmux has-session -t web`, the `can't find session` is
+the kill's, and `web` is listed.
 
 ## Install
 
@@ -164,6 +196,9 @@ so an empty ledger does not prove a clean machine.
 - A background command that ends by itself stays until a check or a Dismiss
   clears it. A background task reported as completed is not a receipt: the
   shell of `server & echo $!` completes while the server lives.
+- A dead process can stay listed where the output is ambiguous: a `ps` with
+  no header, a pid echoed on a line of its own beside the `ps`, a check inside
+  a block. The next plain check, or Dismiss, clears it.
 - Exercised on macOS only. A `pgrep` that counts the shell wrapping it never
   prints nothing; `ps -p` and `lsof` settle the entry there.
 

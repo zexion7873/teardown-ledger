@@ -41,14 +41,33 @@ Pinned by `plugin/tests/ledger.test.tsx`.
 - **A process is its text and its pid.** A job started again under another pid
   is a second entry: folded into the first, the old pid shown gone settled the
   live one. Dead ones add up until checked, so one `ps` settles every pid it
-  was asked about and prints no row for. One entry holding all its pids lost,
-  for now: it changes the stored entry and the check the pane shows.
+  was asked about and prints no row for, and a `pgrep` that prints only listed
+  pids settles the entry of that text that has none: without that, an entry
+  with no pid could not be settled while a twin with one lived. One entry
+  holding all its pids lost, for now: it changes the stored entry and the check
+  the pane shows.
 - **The pid is what the command's own `echo $!` printed.** Counting printed
   numbers took a status code for it, and `ps -p 200` settles a live server.
+  It is the first number only when nothing before the echo can print one.
+- **A silent check counts by where it stands in its command.** Inside a block
+  the shell may skip it or keep its output; outside every block it ran.
+  Voiding every silent check of a command that holds a block anywhere lost: a
+  dead process behind a script-shaped command could not be settled by it.
+- **A `ps` row is a line that opens with the pid, or holds it under a header
+  of column names.** Taking any line that holds the pid lost: a failed `kill`
+  names it, and the dead process stayed. Taking the `PID` column alone lost: an
+  echo that says PID passed for a header, and a live process was settled.
+- **The command is read as the shell reads it where that is cheap.** Comments
+  are masked in one pass with the quotes (an apostrophe in a comment opens no
+  quote), a backslash and its line break are a space, and a call zsh could not
+  parse is left alone: each of those read as shell text has settled something
+  alive or recorded a job that never started.
 - **tmux sockets are kept apart by not looking across them.** A session made
   with `-L` or `-S` is not recorded, and a command that talks to another socket
-  gives no tmux receipt. Tracking the socket per entry lost, for now: it
-  changes the stored entry for a case the ledger can afford to miss.
+  gives no tmux receipt. No server counts only from a line that names the
+  default socket and says it is not there. Tracking the socket per entry lost,
+  for now: it changes the stored entry for a case the ledger can afford to
+  miss.
 - **One ledger for the machine**, under one store key, read at each draw. The
   owner chose this over a ledger per working directory (handoff-ledger's shape)
   and one per session: a process outlives its session and belongs to no repo.
@@ -66,6 +85,9 @@ Pinned by `plugin/tests/ledger.test.tsx`.
 - **A failed Bash call carries no `stdout` or `stderr`**, only `text`. That
   text has a line `Exit code N` when the shell ran; a call that was refused or
   blocked errors without it, and its silence must not read as an empty check.
+  A command zsh cannot parse has the line, and `(eval):N: parse error near` or
+  `unmatched`: nothing in it ran. An exit code of 126 or more means a tool
+  could not run or the shell was killed, so a check may not have been reached.
 - **Nothing fires when a background task ends, and its end is not absence.**
   The shell of `server & echo $!` run as a background task completes with exit
   0 while the server lives.
