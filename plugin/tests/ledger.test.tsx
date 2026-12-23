@@ -1107,3 +1107,10 @@ test('mktemp -d -t takes a quoted name, and only a path under a temp root', asyn
   await call($, sh('d=$(mktemp -d -t app); cp x "$d"; ls /repo/app.json', { out: '/repo/app.json' }))
   expect(await listed($)).toEqual(['/var/folders/zz/T/tfqa.16umppXoXe', '/private/var/folders/zz/T/trqa.zerYJmHOvF'])
 })
+
+test('what one command starts, stops, checks gone and starts again stays listed once', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("npm run watch & sleep 1; pkill -f 'npm run watch'; pgrep -f 'npm run watch'; npm run watch &"))
+  await call($, sh('mkdir /tmp/w; rm -r /tmp/w; ls -d /tmp/w; mkdir /tmp/w', { err: 'ls: /tmp/w: No such file or directory' }))
+  expect(await listed($)).toEqual(['npm run watch', '/tmp/w'])
+})

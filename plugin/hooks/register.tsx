@@ -271,12 +271,12 @@ export const register: Register = (on, options) => {
       await change($, list => {
         // An entry this command's check settled is no twin of what the command then started.
         const kept = list.filter(o => !found.some(r => r.clears(o)))
+        // A check clears what the same command made only when it comes after it: a twin started past the check lives.
+        const made = drafts.filter(d => !found.some(r => r.part > d.part && r.clears(d)))
         return [
           ...kept,
-          ...drafts
-            .filter((d, i) => !kept.some(o => isSame(o, d)) && drafts.findIndex(o => isSame(o, d)) === i)
-            // A check clears what the same command made only when it comes after it.
-            .filter(d => !found.some(r => r.part > d.part && r.clears(d)))
+          ...made
+            .filter((d, i) => !kept.some(o => isSame(o, d)) && made.findIndex(o => isSame(o, d)) === i)
             // Calls run side by side read one clock: numbered from 0 each, their entries share an id, and a Dismiss or a sweep of one takes the other.
             .map(({ part, ...d }, i) => ({ ...d, id: `${at}-${list.length + i}`, at, cwd, ...(e.agentId !== undefined && { isAgent: true as const }) })),
         ]
