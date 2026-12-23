@@ -266,7 +266,10 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     }
     if (w[0] === 'tmux' && w.length === 2 && (w[1] === 'ls' || w[1] === 'list-sessions')) {
       if (!has(/^[^\s:]+: \d+ windows/) && !has(NO_SERVER)) return []
-      return [{ part, clears: x => x.kind === 'tmux' && !lines.some(l => l.startsWith(`${x.handle}:`)) }]
+      // Text printed with no line break stands before the first session's line: the name is looked for behind it too.
+      const isListed = (name: string) =>
+        lines.some(l => l.startsWith(`${name}:`) || new RegExp(`[^\\w.-]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: \\d+ windows`).test(l))
+      return [{ part, clears: x => x.kind === 'tmux' && !isListed(x.handle) }]
     }
     if (w[0] === 'ls' || w[0] === 'stat') {
       const shown = lines.flatMap(l => NO_FILE.exec(l)?.[1] ?? []).map(bare)

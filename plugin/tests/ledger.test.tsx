@@ -1512,3 +1512,12 @@ test('the pid written to a file and printed back by cat is kept', async ($, on) 
   await call($, sh('nohup python3 worker.py > ../worker.log 2>&1 &\necho $! > ../worker.pid\ncat ../worker.pid', { out: '37495' }))
   expect(await listed($, 'check')).toEqual(['ps -p 37495'])
 })
+
+test('tmux ls: a session whose line is glued behind a label or a body is still listed', async ($, on) => {
+  const sh = engine(on, [session('build'), session('dev')])
+  const at = '1 windows (created Wed Dec 23 12:00:00 2026)'
+  await call($, sh("printf 'sessions: '; tmux ls", { out: `sessions: build: ${at}\ndev: ${at}` }))
+  expect(await listed($)).toEqual(['build', 'dev'])
+  await call($, sh('curl -s localhost:3000/health; tmux ls', { out: `{"status":"ok"}build: ${at}\nweb-dev: ${at}` }))
+  expect(await listed($)).toEqual(['build'])
+})
