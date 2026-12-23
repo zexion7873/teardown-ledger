@@ -155,7 +155,7 @@ const isRowed = (lines: readonly string[], pid: string) => {
   })
 }
 
-const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] => {
+const receipts = (parts: readonly Part[], lines: readonly string[], list: readonly Thing[]): Receipt[] => {
   const has = (re: RegExp) => lines.some(l => re.test(l))
   const count = (s: string, re: RegExp) => s.match(re)?.length ?? 0
   // How many blocks are open where each part starts: a check inside one may be skipped, never called, or have its output kept.
@@ -186,14 +186,18 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     if (w[0] === 'pgrep') {
       const [pattern] = args
       const isRead = args.length === 1 && flags.every(f => /^-[flai]+$/.test(f)) && flags.some(f => f.includes('f'))
-      if (pattern === undefined || !isRead || !isSure || isLost || has(/^\d+(?:\s|$)|pgrep:|command not found: pgrep/)) return []
+      if (pattern === undefined || !isRead || !isSure || isLost || has(/pgrep:|command not found: pgrep/)) return []
       let re: RegExp
       try {
         re = new RegExp(pattern, flags.some(f => f.includes('i')) ? 'i' : '')
       } catch {
         return []
       }
-      return [{ part, clears: x => x.kind === 'process' && re.test(x.handle) }]
+      const isMatch = (x: Thing) => x.kind === 'process' && re.test(x.handle)
+      const alive = lines.flatMap(l => /^(\d+)(?:\s|$)/.exec(l)?.[1] ?? [])
+      // pgrep prints every match: when each is a pid already listed, an entry of that text with no pid has no process left.
+      const isKnown = alive.every(pid => list.some(x => isMatch(x) && x.pid === pid))
+      return isKnown ? [{ part, clears: x => isMatch(x) && (alive.length === 0 || x.pid === undefined) }] : []
     }
     if (w[0] === 'ps') {
       const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
@@ -299,7 +303,7 @@ export const register: Register = (on, options) => {
     const isBackground = e.run_in_background === true || (!ran.isError && ran.result.backgroundTaskId !== undefined)
     const drafts = spawned(e.command, parts, isBackground, lines)
     // A background task hands back no output yet: its silence is not a check's.
-    const found = isBackground ? [] : receipts(parts, lines)
+    const found = isBackground ? [] : receipts(parts, lines, [...(await load($)), ...drafts])
     if (drafts.length > 0 || found.length > 0) {
       const at = await $.clock.now()
       const cwd = await $.session.cwd()

@@ -1280,3 +1280,16 @@ test('tmux: no server counts only for the default socket gone, however another s
   await call($, sh('ls -d /tmp/w2; mkdir -p /tmp/w2; ls -d /tmp/w2', { out: '/tmp/w2', err: 'ls: /tmp/w2: No such file or directory' }))
   expect(await listed($)).toEqual(['probe', 'web', '/tmp/w2'])
 })
+
+test('a pgrep that finds only pids already listed settles the entries of that text with no pid, and a pid not listed settles nothing', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('npm run dev > /tmp/dev.log 2>&1 &'))
+  await call($, sh("pkill -f 'npm run dev'; sleep 1; npm run dev > /tmp/dev.log 2>&1 & echo $!", { out: '5102' }))
+  await call($, sh('node server.js &'))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'npm run dev'", 'ps -p 5102', "pgrep -f 'node server\\.js'"])
+
+  await call($, sh("pgrep -f 'npm run dev'", { out: '5102' }))
+  await call($, sh("pgrep -f 'node server'", { out: '7777' }))
+  await call($, sh("pgrep -fl 'node|npm'", { out: '5102 npm run dev\n7777 node server.js' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 5102', "pgrep -f 'node server\\.js'"])
+})
