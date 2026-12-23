@@ -195,7 +195,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[], list: readon
     // A check that prints nothing either way proves absence only where it must have run.
     const isPastExit = parts.slice(0, part).some(q => /^(?:(?:then|else|do|[{(!])\s*)*(?:exit|return)(?![\w-])/.test(q.text))
     // Text printed with no line break glues itself to the check's first line, and a pid or a header is read at a line's start.
-    const isGlued = parts.slice(0, part).some(q => /^(?:echo\s+-\w*n|printf\s(?!.*\\n['"]?$))/.test(q.text))
+    const isGlued = parts.slice(0, part).some(q => /^(?:echo\s+-\w*n|printf\s+(?!(?:'[^']*\\n'|"[^"]*\\n"|\S*\\n)(?:\s|$)))/.test(q.text))
     const isSure = isWhole && inside[part] === 0 && !isPastExit && !isGlued && ['', ';', '\n', '&'].includes(p.before)
     // 126 and up: a tool was not found or the shell was killed. With errors hidden, the code is all that says so.
     const isLost = lines.some(l => /^Exit code (?:12[6-9]|1[3-9]\d|2\d\d)$/.test(l))

@@ -1348,3 +1348,10 @@ test('a block opened on the same line as an outer do or then is counted, so a ch
   await call($, sh('if true; then if false; then echo no; fi; fi; lsof -i :5173', { fail: 'Exit code 1' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a printf whose format ends in a line break glues nothing, whatever arguments follow it', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("printf '== %s ==\\n' \"port 5173\"; lsof -i :5173", { fail: 'Exit code 1\n== port 5173 ==' }))
+  await call($, sh("printf 'watch: %s' \"$(date +%a)\"; pgrep -f 'npm run watch'", { out: 'watch: Wed5001' }))
+  expect(await listed($)).toEqual(['npm run watch'])
+})
