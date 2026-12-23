@@ -870,3 +870,14 @@ test('a check run as a background task has printed nothing yet, and settles noth
   await call($, sh('lsof -i :5173', { task: 'b2' }))
   expect((await listed($)).filter(handle => handle.startsWith('npm'))).toEqual(['npm run dev', 'npm run watch'])
 })
+
+test('a silent check inside an if, a loop or a function body may never have run, and settles nothing', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh('if [ -n "$X" ]; then\n  pgrep -f \'npm run watch\'\nfi'))
+  await call($, sh('while [ -f /tmp/go ]; do\n  lsof -i :5173\ndone'))
+  await call($, sh("gone() {\n  pgrep -f 'npm run watch'\n}"))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+
+  await call($, sh("pgrep -f 'npm run watch'", SILENT))
+  expect(await listed($)).toEqual(['npm run dev'])
+})

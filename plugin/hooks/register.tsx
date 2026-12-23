@@ -19,6 +19,8 @@ const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 const NO_SERVER = /no server running|error connecting to/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
+// What opens a block the shell may skip or never call.
+const BLOCK = /^(?:if|while|until|for|case|select|function)(?:\s|$)|\{$/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
@@ -96,6 +98,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
 
 const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] => {
   const has = (re: RegExp) => lines.some(l => re.test(l))
+  const isFlat = !parts.some(p => BLOCK.test(p.text))
 
   return parts.flatMap((p, part): Receipt[] => {
     const text = p.text.replace(/\s2>\s*(?:&1|\/dev\/null)/g, '')
@@ -104,7 +107,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     const flags = w.slice(1).filter(x => x.startsWith('-'))
     const args = w.slice(1).filter(x => !x.startsWith('-'))
     // A check that prints nothing either way proves absence only where it must have run.
-    const isSure = ['', ';', '\n', '&'].includes(p.before)
+    const isSure = isFlat && ['', ';', '\n', '&'].includes(p.before)
 
     if (w[0] === 'pgrep') {
       const [pattern] = args
