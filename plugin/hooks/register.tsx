@@ -19,8 +19,8 @@ const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 const NO_SERVER = /no server running|error connecting to/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
-// What opens a block the shell may skip or never call.
-const BLOCK = /^(?:if|while|until|for|case|select|function)(?:\s|$)|\{$/
+// What opens a block the shell may skip or never call: a keyword, a `{` group or function body, a `(` group after `&&` or `||`.
+const BLOCK = /^[({\s]*(?:if|while|until|for|case|select|function)(?:\s|$)|(?:^|[\s)])\{(?:\s|$)/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
@@ -136,7 +136,7 @@ const isRowed = (lines: readonly string[], pid: string) => {
 
 const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] => {
   const has = (re: RegExp) => lines.some(l => re.test(l))
-  const isFlat = !parts.some(p => BLOCK.test(p.text))
+  const isFlat = !parts.some(p => BLOCK.test(mask(p.text)) || (p.text.startsWith('(') && (p.before === '&&' || p.before === '||')))
 
   return parts.flatMap((p, part): Receipt[] => {
     const text = p.text.replace(/\s2>\s*(?:&1|\/dev\/null)/g, '')

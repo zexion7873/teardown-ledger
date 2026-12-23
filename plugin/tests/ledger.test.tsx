@@ -1079,3 +1079,16 @@ test('a check with its errors hidden whose tool was not found gives no receipt',
   await call($, sh('lsof -i :5173 2>/dev/null', { fail: 'Exit code 127' }))
   expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
 })
+
+test('a silent check inside a one-line group or function, or a subshell after && or ||, may never have run', async ($, on) => {
+  const sh = engine(on, [SEEDED[2]])
+  await call($, sh('[ -n "$X" ] && { echo checking; pgrep -f \'npm run watch\'; }', SILENT))
+  await call($, sh("gone() { echo checking; pgrep -f 'npm run watch'; }"))
+  await call($, sh("test -d dist || { npm run build; pgrep -f 'npm run watch'; }"))
+  await call($, sh("[ -f /tmp/go ] && (\n  pgrep -f 'npm run watch'\n)", SILENT))
+  await call($, sh("[ -f /tmp/go ] && (echo a; pgrep -f 'npm run watch'; echo b)", SILENT))
+  expect(await listed($)).toEqual(['npm run watch'])
+
+  await call($, sh("awk '{ print $1 }' pids.txt; xargs -I {} echo {} < pids.txt; (cd web && npm run stop); pgrep -f 'npm run watch'", SILENT))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
