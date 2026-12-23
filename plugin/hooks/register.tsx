@@ -229,7 +229,8 @@ export const register: Register = (on, options) => {
     if (drafts.length > 0 || found.length > 0) {
       const at = await $.clock.now()
       const cwd = await $.session.cwd()
-      const isSame = (a: Thing, b: Thing) => a.kind === b.kind && a.handle === b.handle
+      // One text under two pids is two processes: folded into one, the old pid shown gone settles the live one.
+      const isSame = (a: Thing, b: Thing) => a.kind === b.kind && a.handle === b.handle && a.pid === b.pid
       await change($, list => {
         // An entry this command's check settled is no twin of what the command then started.
         const kept = list.filter(o => !found.some(r => r.clears(o)))

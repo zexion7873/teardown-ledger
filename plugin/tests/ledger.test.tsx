@@ -902,3 +902,16 @@ test('a job checked gone and started again by one command is listed again', asyn
   await call($, sh("pkill -f 'npm run watch'; pgrep -f 'npm run watch'; npm run watch &"))
   expect(await listed($)).toEqual(['npm run watch'])
 })
+
+test('a job started again under another pid, or with none shown, is its own entry: the old pid shown gone leaves it listed', async ($, on) => {
+  const sh = engine(on, [SEEDED[0]])
+  await call($, sh('node server.js & echo $!', { out: '5204' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 4242', 'ps -p 5204'])
+
+  await call($, sh('ps -p 4242', { fail: `Exit code 1\n${PS}` }))
+  expect(await listed($, 'check')).toEqual(['ps -p 5204'])
+
+  await call($, sh('node server.js &'))
+  await call($, sh('node server.js &'))
+  expect(await listed($, 'check')).toEqual(['ps -p 5204', "pgrep -f 'node server\\.js'"])
+})

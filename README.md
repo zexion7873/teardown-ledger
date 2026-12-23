@@ -50,6 +50,8 @@ network requests.
 
 A process also keeps its pid when the command echoes `$!`, and its port when
 the text names one (`--port N`, `PORT=N`, `localhost:N`, `http.server N`).
+The same job seen again is one entry, unless its pid differs: a server started
+again under a new pid is a second entry, and each settles by its own check.
 
 A heredoc's body is not read at all: the `&` in `python3 - <<'EOF'` is
 Python's, and a `tmux new-session` or a `pgrep` written into a script has not
