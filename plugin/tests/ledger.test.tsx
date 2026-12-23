@@ -840,3 +840,9 @@ test('a session reported gone settles that session, not another the same command
   await call($, sh('tmux has-session -t a; tmux has-session -t b', { err: "can't find session: a" }))
   expect(await listed($)).toEqual(['b'])
 })
+
+test('a kill-session that failed and skipped the listing after it settles no session', async ($, on) => {
+  const sh = engine(on, [session('keep')])
+  await call($, sh('tmux kill-session -t a && tmux ls', { fail: "Exit code 1\ncan't find session: a" }))
+  expect(await listed($)).toEqual(['keep'])
+})

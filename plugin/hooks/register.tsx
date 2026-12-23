@@ -16,7 +16,6 @@ const KIND = { process: 'process', tmux: 'tmux session', dir: 'temp folder' } as
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g
 const PORT = /(?:--port[=\s]|\bPORT=|localhost:|127\.0\.0\.1:|0\.0\.0\.0:|http\.server\s)(\d{2,5})\b/
 const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
-const GONE = /can't find session|no server running|error connecting to/
 const NO_SERVER = /no server running|error connecting to/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
@@ -136,7 +135,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       return [{ part, clears: x => x.kind === 'tmux' && x.handle === name }]
     }
     if (w[0] === 'tmux' && w.length === 2 && (w[1] === 'ls' || w[1] === 'list-sessions')) {
-      if (!has(/^[^\s:]+: \d+ windows/) && !has(GONE)) return []
+      if (!has(/^[^\s:]+: \d+ windows/) && !has(NO_SERVER)) return []
       return [{ part, clears: x => x.kind === 'tmux' && !lines.some(l => l.startsWith(`${x.handle}:`)) }]
     }
     if (w[0] === 'ls' || w[0] === 'stat') {
