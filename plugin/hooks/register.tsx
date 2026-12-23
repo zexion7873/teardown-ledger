@@ -312,7 +312,7 @@ export const register: Register = (on, options) => {
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
     // An errored call that never reached the shell, or that the shell could not parse, ran nothing: its silence is no receipt.
-    if (ran.isError && (!/^Exit code \d+/m.test(ran.text ?? '') || /^\(eval\):\d+: (?:parse error|unmatched )/m.test(ran.text ?? ''))) return ran
+    if (ran.isError && (!/^Exit code \d+/m.test(ran.text ?? '') || /^\(eval\):\d+: (?:parse error near|unmatched )/m.test(ran.text ?? ''))) return ran
 
     const out = ran.isError ? (ran.text ?? '') : `${ran.result.stdout}\n${ran.result.stderr}`
     const lines = out.split('\n').map(l => l.trim())

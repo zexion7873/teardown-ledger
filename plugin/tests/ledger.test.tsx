@@ -1319,3 +1319,10 @@ test('a heredoc inside a quoted command substitution hides its body, quotes in i
   await call($, sh('gh pr create --title t --body "$(cat <<EOF\n## Why\nIt said "start & stop" twice.\nEOF\n)" && npm run watch &'))
   expect(await listed($)).toEqual(['npm run watch'])
 })
+
+test('a test command that fails on a missing operand ran what stood before it, unlike a command the shell could not parse', async ($, on) => {
+  const sh = engine(on, [SEEDED[0]])
+  await call($, sh('sleep 47 > /dev/null 2>&1 &\nsleep 1\n[ $(lsof -ti :59123) != "" ] && echo listening', { fail: 'Exit code 2\n(eval):3: parse error: condition expected: !=' }))
+  await call($, sh('ps -p 4242; [ $(lsof -ti :59123) = "" ] && echo "port free"', { fail: 'Exit code 2\n  PID TTY           TIME CMD\n(eval):1: parse error: condition expected: =' }))
+  expect(await listed($)).toEqual(['sleep 47'])
+})
