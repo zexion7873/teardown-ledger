@@ -150,7 +150,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     if (w[0] === 'pgrep') {
       const [pattern] = args
       const isRead = args.length === 1 && flags.every(f => /^-[flai]+$/.test(f)) && flags.some(f => f.includes('f'))
-      if (pattern === undefined || !isRead || !isSure || has(/^\d+(?:\s|$)|pgrep:|command not found/)) return []
+      if (pattern === undefined || !isRead || !isSure || has(/^\d+(?:\s|$)|pgrep:|command not found: pgrep/)) return []
       let re: RegExp
       try {
         re = new RegExp(pattern, flags.some(f => f.includes('i')) ? 'i' : '')
@@ -169,7 +169,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     if (w[0] === 'lsof') {
       const port = w.map(x => /^(?:-[nPt]*i)?(?:tcp)?:(\d+)$/i.exec(x)?.[1]).find(x => x !== undefined)
       const isRead = w.slice(1).every(x => LSOF.test(x)) && flags.some(f => /^-[nPt]*i/.test(f))
-      if (port === undefined || !isRead || !isSure || has(/^COMMAND\b|^\d+$|lsof:|command not found/)) return []
+      if (port === undefined || !isRead || !isSure || has(/^COMMAND\b|^\d+$|lsof:|command not found: lsof/)) return []
       return [{ part, clears: x => x.port === port }]
     }
     if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t') {

@@ -1065,3 +1065,10 @@ test('one ps settles every pid it was asked about and shows gone, and keeps the 
   await call($, sh('ps -p 4242 -p 4243 -p 5103', { fail: `Exit code 1\n${PS}` }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('another tool the shell could not find does not void a check that ran', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh('timeout 5 true; pgrep -f "npm run watch"', { fail: 'Exit code 1\n(eval):1: command not found: timeout' }))
+  await call($, sh('timeout 5 true; lsof -i :5173', { fail: 'Exit code 1\n(eval):1: command not found: timeout' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
