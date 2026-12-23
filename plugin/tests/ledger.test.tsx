@@ -1180,3 +1180,28 @@ test('a silent check before a block, or after a function the command defines and
   await call($, sh('stop() { pkill -f "$1"; }; stop vite; sleep 1; lsof -i :5173 || { echo free; }', { out: 'free' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('the pid is the first number when what stands before the echo prints none, inside a subshell too, and never 0', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("pkill -f vite; npx vite > /tmp/vite.log 2>&1 & echo $!; sleep 2; curl -s -o /dev/null -w '%{http_code}' localhost:5173", { out: '5101\n200' }))
+  await call(
+    $,
+    sh("npm run build > /tmp/build.log 2>&1 && npm start > /tmp/start.log 2>&1 & echo $!; sleep 5; curl -s -o /dev/null -w '%{http_code}' localhost:3000", {
+      out: '5102\n200',
+    }),
+  )
+  await call($, sh("node a.js > /tmp/a.log 2>&1 & sleep 3; echo $!; curl -s -o /dev/null -w '%{http_code}' localhost:3000", { out: '5103\n200' }))
+  await call($, sh('(cd web && node b.js > /tmp/b.log 2>&1 & echo $!)', { out: '5104' }))
+  await call($, sh('node c.js & pid="$!"; echo "$pid"', { out: '5105' }))
+  await call($, sh('(node d.js &); echo $!', { out: '0' }))
+  await call($, sh("make build; node e.js & echo $!; sleep 2; curl -s -o /dev/null -w '%{http_code}' localhost:3000", { out: '5107\n200' }))
+  expect(await listed($, 'check')).toEqual([
+    'ps -p 5101',
+    'ps -p 5102',
+    'ps -p 5103',
+    'ps -p 5104',
+    'ps -p 5105',
+    "pgrep -f 'node d\\.js'",
+    "pgrep -f 'node e\\.js'",
+  ])
+})

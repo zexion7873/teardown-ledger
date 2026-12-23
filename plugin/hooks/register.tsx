@@ -60,6 +60,8 @@ const split = (command: string): Part[] => {
 const SET = String.raw`\w+=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*`
 const LEAD = new RegExp(`^(?:(?:${SET}|nohup|exec|setsid)\\s+)+`)
 const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
+// Prints no number of its own: nothing at all, or only into a file.
+const QUIET = /^(?:sleep|disown|kill|pkill|rm|mkdir|touch|true|:)(?:\s|$)|\s(?:1?>>?|&>)\s*[^&\s]/
 
 const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'))
 
@@ -114,14 +116,15 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     if (p !== undefined) job(p, part)
   }
   // The pid is what the command's own `echo $!` printed: sent to a file or labelled, `$!` prints no bare number.
-  const held = /\b(\w+)=\$!/.exec(command)?.[1] ?? '!'
-  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?$`).test(p.text))
+  const held = /\b(\w+)="?\$\{?!\}?"?/.exec(command)?.[1] ?? '!'
+  const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?\\)?$`).test(p.text))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
-  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || SETUP.test(p.text))
+  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || SETUP.test(p.text) || QUIET.test(mask(p.text)))
   const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
-  if (only !== undefined && jobs.length === 1 && pid !== undefined) only.pid = pid
+  // zsh prints 0 for `$!` when the job was started inside a subshell that has closed.
+  if (only !== undefined && jobs.length === 1 && pid !== undefined && pid !== '0') only.pid = pid
   return [...jobs, ...found]
 }
 
