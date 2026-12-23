@@ -93,8 +93,8 @@ const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w
 
 const tidy = (text: string) =>
   text
-    .replace(/\s(?:\d*>>?|&>)\s*\S+|\s\d*>&\d+/g, '')
-    .replace(/^[({\s]+|[)}\s]+$/g, '')
+    .replace(/\s(?:\d*>>?|&>)\s*\S+|\s\d*>&\d+|\s<(?![<(])\s*\S+/g, '')
+    .replace(/^(?:[({\s]|(?:then|do|else)\s)+|[)}\s]+$/g, '')
     .replace(LEAD, '')
 
 // macOS spells one temp folder two ways.

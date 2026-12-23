@@ -1440,3 +1440,11 @@ test('a pid that may hide at the end of another line keeps the entry with no pid
   await call($, sh('curl -s localhost:18765/health; pgrep -f "node idle"', { out: '{"status":"ok"}30478\n30479' }))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'node idle\\.js --worker'", 'ps -p 30479'])
 })
+
+test('a job is named by its command: not by the keyword it stands behind, nor by where its input comes from', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('nohup sleep 48 > /dev/null 2>&1 < /dev/null &'))
+  await call($, sh('if ! lsof -i :3000 >/dev/null; then npm run dev > /tmp/dev.log 2>&1 & fi'))
+  await call($, sh('for p in 3001 3002; do node worker.js $p & done'))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'sleep 48'", "pgrep -f 'npm run dev'", "pgrep -f 'node worker\\.js \\$p'"])
+})
