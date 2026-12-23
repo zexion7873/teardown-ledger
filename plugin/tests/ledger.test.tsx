@@ -1570,3 +1570,10 @@ test('the pid file is found where its name ends at a `;`, a `)` or a quote, is a
   await call($, sh('node e.js > e.log 2>&1 &\nPID=$!\necho $PID > e.pid\ncat e.pid', { out: '85962' }))
   expect(await listed($, 'check')).toEqual(['ps -p 85958', 'ps -p 85959', 'ps -p 85960', 'ps -p 85961', 'ps -p 85962'])
 })
+
+test('an input redirection inside a substitution or a string stays in the job’s name: only the job’s own is dropped', async ($, on) => {
+  const sh = engine(on)
+  await call($, { ...sh('W=/tmp/qa\nuntil [ "$(wc -l < $W/w.log)" -ge 3 ]; do sleep 1; done\ntail -6 $W/w.log'), run_in_background: true })
+  await call($, sh('tail -n $(wc -l < n.txt) -f app.log < /dev/null &'))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'until \\[ \"\\$\\(wc -l < \\$W/w\\.log\\)\" -ge 3 \\]'", "pgrep -f 'tail -n \\$\\(wc -l < n\\.txt\\) -f app\\.log'"])
+})

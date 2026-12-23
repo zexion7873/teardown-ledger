@@ -96,7 +96,9 @@ const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w
 
 const tidy = (text: string) =>
   text
-    .replace(/\s(?:\d*>>?|&>)\s*\S+|\s\d*>&\d+|\s<(?![<(])\s*\S+/g, '')
+    // Only the job's own input goes: a `<` inside a substitution or a string is part of its command line.
+    .replace(/\$\([^()]*\)|'[^']*'|"[^"]*"|\s<(?![<(])\s*\S+/g, m => (/^\s/.test(m) ? '' : m))
+    .replace(/\s(?:\d*>>?|&>)\s*\S+|\s\d*>&\d+/g, '')
     .replace(/^(?:[({\s]|(?:then|do|else)\s)+|[)}\s]+$/g, '')
     .replace(LEAD, '')
 
