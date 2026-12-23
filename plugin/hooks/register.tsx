@@ -36,8 +36,15 @@ const NOTE = '\x01'
 const JOIN = '\x02'
 const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
 
-const mask = (s: string) =>
-  s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, BODY)).replace(QUOTED, q => (q.startsWith('#') ? NOTE : '_').repeat(q.length)).replace(/\\\n/g, JOIN + JOIN)
+// One pass, leftmost first: a `<<` inside quotes opens no heredoc, and an apostrophe in a body or a comment opens no quote.
+const SCAN = new RegExp(`${HEREDOC.source}|${QUOTED.source}`, 'g')
+
+const mask = (s: string): string =>
+  s
+    .replace(SCAN, (all, head?: string, _quote?: string, _word?: string, body?: string) =>
+      head === undefined || body === undefined ? (all.startsWith('#') ? NOTE : '_').repeat(all.length) : `${mask(head.slice(0, -1))}\n${body.replace(/[^\n]/g, BODY)}`,
+    )
+    .replace(/\\\n/g, JOIN + JOIN)
 
 const split = (command: string): Part[] => {
   const masked = mask(command)

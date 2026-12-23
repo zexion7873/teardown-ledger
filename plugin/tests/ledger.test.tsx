@@ -1304,3 +1304,10 @@ test('a label printed with no line break before a check hides its answer, so the
   await call($, sh("printf 'checking\\n'; pgrep -f 'npm run watch'", { fail: 'Exit code 1\nchecking' }))
   expect(await listed($)).toEqual(['npm run dev'])
 })
+
+test('a heredoc mark inside quotes opens no heredoc, and a quote inside a body closes none', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('grep -n "<<EOF" scripts/up.sh\nmkdir -p /tmp/qa-run\ntmux new-session -d -s probe\ncat > /tmp/qa-run/x <<EOF\nhello\nEOF'))
+  await call($, sh("echo 'usage: tool <<EOF'; node server.js &\ncat <<EOF\ndon't & stop\nEOF\nnpm run watch &"))
+  expect(await listed($)).toEqual(['/tmp/qa-run', 'probe', 'node server.js', 'npm run watch'])
+})
