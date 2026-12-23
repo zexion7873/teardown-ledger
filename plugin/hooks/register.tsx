@@ -46,9 +46,11 @@ const split = (command: string): Part[] => {
   }
   for (const m of masked.matchAll(/\d*>&\d*|&>|\|&|\|\||&&|[;\n|&]/g)) {
     if (m[0].includes('>')) continue
-    push(m.index, m[0])
+    // `&&` and then a line break: what follows still hangs on the `&&`.
+    const isBlank = /^\\?$/.test(command.slice(from, m.index).trim())
+    if (!isBlank) push(m.index, m[0])
     from = m.index + m[0].length
-    before = m[0]
+    if (!isBlank || m[0] !== '\n') before = m[0]
   }
   push(command.length, '')
   return parts.filter(p => p.text !== '')
@@ -146,7 +148,8 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     const flags = w.slice(1).filter(x => x.startsWith('-'))
     const args = w.slice(1).filter(x => !x.startsWith('-'))
     // A check that prints nothing either way proves absence only where it must have run.
-    const isSure = isFlat && ['', ';', '\n', '&'].includes(p.before)
+    const isPastExit = parts.slice(0, part).some(q => /^(?:exit|return)(?:\s|$)/.test(q.text))
+    const isSure = isFlat && !isPastExit && ['', ';', '\n', '&'].includes(p.before)
     // With its errors hidden, a tool the shell could not find leaves only the exit code.
     const isLost = /\s2>\s*\/dev\/null/.test(p.text) && lines.includes('Exit code 127')
 
@@ -165,6 +168,9 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     if (w[0] === 'ps') {
       const pids = w.flatMap((x, i) => (w[i - 1] === '-p' ? x.split(/[,\s]+/) : []))
       if (pids.length === 0 || !pids.every(x => /^\d+$/.test(x)) || !has(/\bPID\b/)) return []
+      // A ps that may have been skipped answers only when every ps of the command printed its header.
+      const asked = parts.filter(q => /^ps(?:\s|$)/.test(q.text) && q.after !== '|' && q.after !== '|&').length
+      if (!isSure && lines.filter(l => /(?:^|\s)PID(?:\s|$)/.test(l)).length < asked) return []
       const gone = pids.filter(x => !isRowed(lines, x))
       if (gone.length === 0) return []
       return [{ part, clears: x => x.pid !== undefined && gone.includes(x.pid) }]

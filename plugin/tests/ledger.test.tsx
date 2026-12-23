@@ -1114,3 +1114,16 @@ test('what one command starts, stops, checks gone and starts again stays listed 
   await call($, sh('mkdir /tmp/w; rm -r /tmp/w; ls -d /tmp/w; mkdir /tmp/w', { err: 'ls: /tmp/w: No such file or directory' }))
   expect(await listed($)).toEqual(['npm run watch', '/tmp/w'])
 })
+
+test('a check that hangs on && across a line break, follows an exit, or is a ps skipped beside one that ran, settles nothing', async ($, on) => {
+  const sh = engine(on, [SEEDED[0], SEEDED[2]])
+  await call($, sh("test -f /tmp/go && \\\n  pgrep -f 'npm run watch'", SILENT))
+  await call($, sh("test -f /tmp/go &&\n  pgrep -f 'npm run watch'", SILENT))
+  await call($, sh("cd /nope || exit 1\npgrep -f 'npm run watch'", { fail: 'Exit code 1\n(eval):cd:1: no such file or directory: /nope' }))
+  await call($, sh('test -f f && ps -p 4242; ps -p 1', { out: `${PS}\n    1 ??         9:01.15 /sbin/launchd` }))
+  expect(await listed($)).toEqual(['node server.js', 'npm run watch'])
+
+  await call($, sh("pgrep -f 'npm run watch'; exit 0"))
+  await call($, sh('kill 4242 && sleep 1 && ps -p 4242', { fail: `Exit code 1\n${PS}` }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
