@@ -32,26 +32,28 @@ const armed = atom({ plugin: 'teardown-ledger', key: 'armed' } as const, false, 
 // A heredoc's body is its program's input: an `&` in it is Python's or awk's, not a shell job.
 const BODY = '\0'
 const NOTE = '\x01'
+const JOIN = '\x02'
 const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
 
 const mask = (s: string) =>
-  s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, BODY)).replace(QUOTED, q => (q.startsWith('#') ? NOTE : '_').repeat(q.length))
+  s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, BODY)).replace(QUOTED, q => (q.startsWith('#') ? NOTE : '_').repeat(q.length)).replace(/\\\n/g, JOIN + JOIN)
 
 const split = (command: string): Part[] => {
   const masked = mask(command)
-  // A comment is cut out of what a part reads: its words are no arguments, and a line of it is a blank line.
-  const clean = masked.split('').map((ch, i) => (ch === NOTE ? ' ' : command[i])).join('')
+  // A comment is cut out of what a part reads, and a backslash with its line break is the one space it stands for.
+  const clean = masked.split('').map((ch, i) => (ch === NOTE ? ' ' : ch === JOIN ? JOIN : command[i])).join('')
+  const cut = (to: number) => clean.slice(from, to).replace(/\s*\x02+\s*/g, ' ').trim()
   const parts: Part[] = []
   let from = 0
   let before = ''
   // A body line is no command: a `pgrep` or `tmux new-session` written into a script has not run.
   const push = (to: number, after: string) => {
-    if (!masked.slice(from, to).includes(BODY)) parts.push({ text: clean.slice(from, to).trim(), before, after })
+    if (!masked.slice(from, to).includes(BODY)) parts.push({ text: cut(to), before, after })
   }
   for (const m of masked.matchAll(/\d*>&\d*|&>|\|&|\|\||&&|[;\n|&]/g)) {
     if (m[0].includes('>')) continue
     // `&&` and then a line break: what follows still hangs on the `&&`.
-    const isBlank = /^\\?$/.test(clean.slice(from, m.index).trim())
+    const isBlank = cut(m.index) === ''
     if (!isBlank) push(m.index, m[0])
     from = m.index + m[0].length
     if (!isBlank || m[0] !== '\n') before = m[0]

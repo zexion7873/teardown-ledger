@@ -1234,3 +1234,16 @@ test('a comment is not read as a command: its & starts no job, its words settle 
   await call($, sh('curl -s http://localhost:3000/#top; echo "# not a comment & not a job"', { out: '# not a comment & not a job' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a backslash at a line end joins the lines into one command, named and read whole', async ($, on) => {
+  const sh = engine(on, [SEEDED[0], SEEDED[1], SEEDED[2]])
+  await call($, sh('nohup python3 worker.py \\\n  --queue default \\\n  > /tmp/worker.log 2>&1 &'))
+  await call($, sh("tmux new-session -d \\\n  -s probe 'claude'"))
+  await call($, sh('mkdir -p \\\n  /tmp/qa-run'))
+  await call($, sh('ps -p 4242 \\\n  | head -1', { out: PS }))
+  expect(await listed($)).toEqual(['node server.js', 'npm run dev', 'npm run watch', 'python3 worker.py --queue default', 'probe', '/tmp/qa-run'])
+
+  await call($, sh("pgrep \\\n  -f 'npm run watch'", SILENT))
+  await call($, sh('lsof -nP \\\n  -iTCP:5173 -sTCP:LISTEN', SILENT))
+  expect(await listed($)).toEqual(['node server.js', 'python3 worker.py --queue default', 'probe', '/tmp/qa-run'])
+})
