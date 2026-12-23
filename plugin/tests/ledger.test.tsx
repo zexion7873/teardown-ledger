@@ -881,3 +881,18 @@ test('a silent check inside an if, a loop or a function body may never have run,
   await call($, sh("pgrep -f 'npm run watch'", SILENT))
   expect(await listed($)).toEqual(['npm run dev'])
 })
+
+test('a check written into a heredoc’s body was not run, and settles nothing', async ($, on) => {
+  const sh = engine(on, [SEEDED[2]])
+  await call($, sh("cat > check.sh <<'EOF'\npgrep -f 'npm run watch'\nEOF"))
+  expect(await listed($)).toEqual(['npm run watch'])
+})
+
+test('a tmux or mkdir line in a heredoc’s body makes no entry; the same line after the heredoc does', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh("cat > up.sh <<'EOF'\ntmux new-session -d -s probe\nmkdir -p /tmp/qa-up\nEOF"))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh("cat > notes.txt <<'EOF'\nstart the probe\nEOF\ntmux new-session -d -s probe"))
+  expect(await listed($)).toEqual(['probe'])
+})

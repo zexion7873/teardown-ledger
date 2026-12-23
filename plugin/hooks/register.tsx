@@ -29,22 +29,28 @@ const tick = atom({ plugin: 'teardown-ledger', key: 'tick' } as const, 0, { shap
 const armed = atom({ plugin: 'teardown-ledger', key: 'armed' } as const, false, { shape: 'armed-1' })
 
 // A heredoc's body is its program's input: an `&` in it is Python's or awk's, not a shell job.
+const BODY = '\0'
 const HEREDOC = /((?<!<)<<-?\s*(['"]?)(\w+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
 
 const mask = (s: string) =>
-  s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, '_')).replace(QUOTED, q => '_'.repeat(q.length))
+  s.replace(HEREDOC, (_all, head: string, _quote, _word, body: string) => head + body.replace(/[^\n]/g, BODY)).replace(QUOTED, q => '_'.repeat(q.length))
 
 const split = (command: string): Part[] => {
+  const masked = mask(command)
   const parts: Part[] = []
   let from = 0
   let before = ''
-  for (const m of mask(command).matchAll(/\d*>&\d*|&>|\|&|\|\||&&|[;\n|&]/g)) {
+  // A body line is no command: a `pgrep` or `tmux new-session` written into a script has not run.
+  const push = (to: number, after: string) => {
+    if (!masked.slice(from, to).includes(BODY)) parts.push({ text: command.slice(from, to).trim(), before, after })
+  }
+  for (const m of masked.matchAll(/\d*>&\d*|&>|\|&|\|\||&&|[;\n|&]/g)) {
     if (m[0].includes('>')) continue
-    parts.push({ text: command.slice(from, m.index).trim(), before, after: m[0] })
+    push(m.index, m[0])
     from = m.index + m[0].length
     before = m[0]
   }
-  parts.push({ text: command.slice(from).trim(), before, after: '' })
+  push(command.length, '')
   return parts.filter(p => p.text !== '')
 }
 

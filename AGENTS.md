@@ -35,7 +35,9 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   to ignore the count. The owner chose this over matching anything that
   mentions a port or a temp path. A heredoc's body is masked before the command
   is split for that reason: its `&` is its program's, and without the mask
-  `set(a) & set(b)` in a Python heredoc is recorded as a job.
+  `set(a) & set(b)` in a Python heredoc is recorded as a job. Its lines are
+  then left out of what is read: without that a `tmux new-session` written
+  into a script is recorded, and a `pgrep` written into one settles an entry.
 - **One ledger for the machine**, under one store key, read at each draw. The
   owner chose this over a ledger per working directory (handoff-ledger's shape)
   and one per session: a process outlives its session and belongs to no repo.

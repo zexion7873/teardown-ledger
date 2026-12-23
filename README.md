@@ -51,8 +51,9 @@ network requests.
 A process also keeps its pid when the command echoes `$!`, and its port when
 the text names one (`--port N`, `PORT=N`, `localhost:N`, `http.server N`).
 
-A heredoc's body is not read for jobs: the `&` in `python3 - <<'EOF'` is
-Python's. A job that a `sh <<EOF` body starts is missed for the same reason.
+A heredoc's body is not read at all: the `&` in `python3 - <<'EOF'` is
+Python's, and a `tmux new-session` or a `pgrep` written into a script has not
+run. Whatever a `sh <<EOF` body starts is missed for the same reason.
 
 ## What settles an entry
 
