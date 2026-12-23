@@ -974,3 +974,43 @@ test('mktemp -d -t records the folder made under the name it was given, and no o
     '/tmp/gnu.a1B2c3',
   ])
 })
+
+test('a heredoc opened with a double-quoted word has its body left unread too', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('python3 - <<"EOF"\nx = a & b\nEOF'))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
+
+test('/teardown brings a pane open behind another tab forward', async ($, on) => {
+  const { ui } = engine(on, SEEDED)
+  ui.isShown = false
+  await $.command.run({ command: 'teardown', args: '', origin: { kind: 'human' }, presentation: { isFullscreen: false } } as never)
+  expect(ui.calls).toEqual(['close teardown', 'open teardown'])
+})
+
+const TWINS = [
+  { id: 'p', at: 0, cwd: '/elsewhere', kind: 'process', handle: 'probe' },
+  { id: 't', at: 0, cwd: '/repo', kind: 'tmux', handle: 'probe' },
+] as const
+
+test('Dismiss removes the entry pressed, not another of the same name', async ($, on) => {
+  engine(on, TWINS)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'dismiss-t' })
+  await pane.unmount()
+  expect(await listed($, 'about')).toEqual(['process · /elsewhere'])
+})
+
+test('Dismiss all removes every entry, another folder’s too', async ($, on) => {
+  engine(on, TWINS)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'clear' })
+  await pane.press({ key: 'clear' })
+  expect(await shown(pane)).toEqual(['Nothing unsettled.'])
+  await pane.unmount()
+})
+
+test('a failed call comes back as it was', async ($, on) => {
+  const sh = engine(on, SEEDED)
+  expect(await call($, sh("pgrep -f 'npm run watch'", { fail: 'Exit code 1' }))).toEqual({ result: 'Exit code 1', text: 'Exit code 1', isError: true })
+})
