@@ -915,3 +915,9 @@ test('a job started again under another pid, or with none shown, is its own entr
   await call($, sh('node server.js &'))
   expect(await listed($, 'check')).toEqual(['ps -p 5204', "pgrep -f 'node server\\.js'"])
 })
+
+test('with two bare numbers printed, neither is taken for the pid', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('wc -l < a.txt; npm run watch & echo $!', { out: '      12\n4242' }))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'npm run watch'"])
+})

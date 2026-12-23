@@ -48,8 +48,9 @@ network requests.
 | runs `mkdir` on a literal path under `/tmp` or `/private/tmp` | a temp folder |
 | runs `mktemp -d` and prints the path it made | a temp folder |
 
-A process also keeps its pid when the command echoes `$!`, and its port when
-the text names one (`--port N`, `PORT=N`, `localhost:N`, `http.server N`).
+A process also keeps its pid when the command echoes `$!` and that is the one
+bare number it prints, and its port when the text names one (`--port N`,
+`PORT=N`, `localhost:N`, `http.server N`).
 The same job seen again is one entry, unless its pid differs: a server started
 again under a new pid is a second entry, and each settles by its own check.
 

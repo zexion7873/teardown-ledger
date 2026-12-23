@@ -96,7 +96,9 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     const p = parts[part]
     if (p !== undefined) job(p, part)
   }
-  const pid = command.includes('$!') ? lines.find(l => /^\d+$/.test(l)) : undefined
+  // Which of two printed numbers is the pid cannot be told, and a wrong one is checked for ever or settles the live job.
+  const numbers = lines.filter(l => /^\d+$/.test(l))
+  const pid = command.includes('$!') && numbers.length === 1 ? numbers[0] : undefined
   const [only] = jobs
   if (only !== undefined && jobs.length === 1 && pid !== undefined) only.pid = pid
   return [...jobs, ...found]
