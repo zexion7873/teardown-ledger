@@ -36,15 +36,23 @@ const NOTE = '\x01'
 const JOIN = '\x02'
 const HEREDOC = /((?<!<)<<-?\s*\\?(['"]?)([\w.-]+)\2.*\n)((?:.*\n)*?)(?=[ \t]*\3[ \t]*(?:\n|$))/g
 
-// One pass, leftmost first: a `<<` inside quotes opens no heredoc, and an apostrophe in a body or a comment opens no quote.
-const SCAN = new RegExp(`${HEREDOC.source}|${QUOTED.source}`, 'g')
+// A `<<` in a comment or a plain quoted string is text. Inside double quotes only `$(` reopens the shell, as in `-m "$(cat <<'EOF'`.
+const isText = (before: string) => {
+  const line = before.slice(before.lastIndexOf('\n') + 1).replace(/'[^']*'|"(?:[^"\\$]|\\.|\$(?!\())*"/g, '')
+  return /(?:^|[\s;&|(])#|'[^']*$|"(?:[^"$]|\$(?!\())*$/.test(line)
+}
 
-const mask = (s: string): string =>
-  s
-    .replace(SCAN, (all, head?: string, _quote?: string, _word?: string, body?: string) =>
-      head === undefined || body === undefined ? (all.startsWith('#') ? NOTE : '_').repeat(all.length) : `${mask(head.slice(0, -1))}\n${body.replace(/[^\n]/g, BODY)}`,
-    )
-    .replace(/\\\n/g, JOIN + JOIN)
+// Bodies go first: a quote inside one pairs with nothing, and the quotes around `"$(cat <<EOF ... )"` then close over it.
+const mask = (s: string) => {
+  let out = s
+  HEREDOC.lastIndex = 0
+  for (let m = HEREDOC.exec(out); m !== null; m = HEREDOC.exec(out)) {
+    const [all, head = '', , , body = ''] = m
+    if (isText(out.slice(0, m.index))) HEREDOC.lastIndex = m.index + 2
+    else out = out.slice(0, m.index) + head + body.replace(/[^\n]/g, BODY) + out.slice(m.index + all.length)
+  }
+  return out.replace(QUOTED, q => (q.startsWith('#') ? NOTE : '_').repeat(q.length)).replace(/\\\n/g, JOIN + JOIN)
+}
 
 const split = (command: string): Part[] => {
   const masked = mask(command)
