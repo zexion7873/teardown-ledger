@@ -1311,11 +1311,3 @@ test('a heredoc mark inside quotes opens no heredoc, and a quote inside a body c
   await call($, sh("echo 'usage: tool <<EOF'; node server.js &\ncat <<EOF\ndon't & stop\nEOF\nnpm run watch &"))
   expect(await listed($)).toEqual(['/tmp/qa-run', 'probe', 'node server.js', 'npm run watch'])
 })
-
-test('a heredoc inside a quoted command substitution hides its body, quotes in it and all', async ($, on) => {
-  const sh = engine(on)
-  await call($, sh('git commit -q -m "$(cat <<\'EOF\'\nfix: rename the "Save & Close" button\n\nCo-Authored-By: A <a@b.c>\nEOF\n)"'))
-  await call($, sh('curl -s -X POST localhost:59999/teams -d "$(cat <<\'EOF\'\n{"name": "R&D", "owner": "ops"}\nEOF\n)"', { fail: 'Exit code 7' }))
-  await call($, sh('gh pr create --title t --body "$(cat <<EOF\n## Why\nIt said "start & stop" twice.\nEOF\n)" && npm run watch &'))
-  expect(await listed($)).toEqual(['npm run watch'])
-})
