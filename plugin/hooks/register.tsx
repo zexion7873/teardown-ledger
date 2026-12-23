@@ -54,13 +54,18 @@ const split = (command: string): Part[] => {
   return parts.filter(p => p.text !== '')
 }
 
+// A quoted value may hold spaces: cut at the first, the rest of a secret becomes the job's stored name.
+const SET = String.raw`\w+=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*`
+const LEAD = new RegExp(`^(?:(?:${SET}|nohup|exec|setsid)\\s+)+`)
+const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
+
 const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'))
 
 const tidy = (text: string) =>
   text
     .replace(/\s(?:\d*>>?|&>)\s*\S+|\s\d*>&\d+/g, '')
     .replace(/^[({\s]+|[)}\s]+$/g, '')
-    .replace(/^(?:(?:\w+=\S*|nohup|exec|setsid)\s+)+/, '')
+    .replace(LEAD, '')
 
 // macOS spells one temp folder two ways.
 const bare = (path: string) => path.replace(/^\/private(?=\/(?:tmp|var)\/)/, '').replace(/\/+$/, '')
@@ -92,7 +97,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   })
 
   if (isBackground) {
-    const part = parts.findIndex(p => !/^(?:(?:cd|export|source|set|\.)\s|\w+=\S*$)/.test(p.text))
+    const part = parts.findIndex(p => !SETUP.test(p.text))
     const p = parts[part]
     if (p !== undefined) job(p, part)
   }

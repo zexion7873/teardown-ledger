@@ -931,3 +931,16 @@ test('only the shell’s own wait, bare or with a job, means the jobs were waite
   await call($, sh('npm run watch & wait-on http://localhost:3000'))
   expect(await listed($)).toEqual(['npm run watch'])
 })
+
+test('a variable whose quoted value holds a space is left out of the job’s name whole', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('TOKEN="abc s3cret" npm run watch &'))
+  await call($, sh("GREETING='hi there' NODE_ENV=test node a.js &"))
+  expect(await listed($)).toEqual(['npm run watch', 'node a.js'])
+})
+
+test('a background command is named past a variable set to a quoted value with a space', async ($, on) => {
+  const sh = engine(on)
+  await call($, { ...sh('TOKEN="abc s3cret"; node b.js'), run_in_background: true })
+  expect(await listed($)).toEqual(['node b.js'])
+})
