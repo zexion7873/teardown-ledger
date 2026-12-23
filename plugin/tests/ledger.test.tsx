@@ -1339,3 +1339,12 @@ test('the line that closes a heredoc is no command: a job started after it keeps
   await call($, sh('kill 21544; sleep 1; ps -p 21544', { fail: 'Exit code 1\n  PID TTY           TIME CMD' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a block opened on the same line as an outer do or then is counted, so a check after both still counts', async ($, on) => {
+  const sh = engine(on, [SEEDED[1], SEEDED[2]])
+  await call($, sh("for p in 5173 5174; do if lsof -i :$p >/dev/null; then echo \"$p busy\"; fi; pgrep -f 'npm run watch'; done", { fail: 'Exit code 1' }))
+  expect(await listed($)).toEqual(['npm run dev', 'npm run watch'])
+  await call($, sh("for p in 5173 5174; do if lsof -i :$p >/dev/null; then echo \"$p busy\"; fi; done; pgrep -f 'npm run watch'", { fail: 'Exit code 1' }))
+  await call($, sh('if true; then if false; then echo no; fi; fi; lsof -i :5173', { fail: 'Exit code 1' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

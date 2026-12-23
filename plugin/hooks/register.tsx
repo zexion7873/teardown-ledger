@@ -22,7 +22,7 @@ const NO_SERVER = /^(?:no server running on \S+\/default|error connecting to \S+
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 // A keyword that opens a block the shell may skip; a `{` group, a function body and any `(` are counted beside it.
-const OPENS = /^(?:[({\s!]|time\s|(?:\w+=)?\$\()*(?:if|while|until|for|case|select)(?:\s|$)/
+const OPENS = /^(?:[({\s!]|(?:then|else|do|time)\s|(?:\w+=)?\$\()*(?:if|while|until|for|case|select)(?:\s|$)/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
 
 // Only redraws the readers: the ledger is read from the store at each draw, because
