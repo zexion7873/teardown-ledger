@@ -120,7 +120,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     }
     if (w[0] === 'ps') {
       const pid = w.includes('-p') ? w[w.indexOf('-p') + 1] : undefined
-      if (pid === undefined || !/^\d+$/.test(pid) || !has(/\bPID\b/) || has(new RegExp(`^${pid}\\b`))) return []
+      if (pid === undefined || !/^\d+$/.test(pid) || !has(/\bPID\b/) || has(new RegExp(`(?:^|\\s)${pid}(?:\\s|$)`))) return []
       return [{ part, clears: x => x.pid === pid }]
     }
     if (w[0] === 'lsof') {

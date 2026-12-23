@@ -823,3 +823,12 @@ test('a path shown missing does not settle a folder whose name it starts with', 
   await call($, sh('ls -d /tmp/qa /tmp/qa-run', { fail: 'Exit code 1\nls: /tmp/qa-run: No such file or directory\n/tmp/qa' }))
   expect(await listed($)).toEqual(['/tmp/keep', '/tmp/qa'])
 })
+
+test('a ps row that opens with another column still shows its pid alive', async ($, on) => {
+  const sh = engine(on, [SEEDED[0]])
+  const header = '  UID   PID  PPID   C STIME   TTY           TIME CMD'
+  await call($, sh('ps -f -p 4242', { out: `${header}\n  501  4242     1   0  3:00PM ttys001    0:00.10 node server.js` }))
+  expect(await listed($)).toEqual(['node server.js'])
+  await call($, sh('ps -f -p 4242', { fail: `Exit code 1\n${header}` }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
