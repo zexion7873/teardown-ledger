@@ -1363,3 +1363,24 @@ test('tmux: no server counts where the path of the default socket holds a space'
   await call($, sh('tmux ls', { fail: 'Exit code 1\nerror connecting to /Users/me/Library/Application Support/tmux/tmux-501/default (No such file or directory)' }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+test('a check after the kill settles what the command started, though the same tool stood before it with nothing to say', async ($, on) => {
+  const sh = engine(on)
+  await call(
+    $,
+    sh("tmux kill-session -t qa 2>/dev/null; tmux new-session -d -s qa -x 120 -y 40; tmux send-keys -t qa 'npm test' Enter; sleep 1; tmux kill-session -t qa; tmux has-session -t qa", {
+      fail: "Exit code 1\ncan't find session: qa",
+    }),
+  )
+  await call(
+    $,
+    sh('tmux new-session -d -s api; tmux new-session -d -s web; tmux kill-session -t api; tmux kill-session -t web; tmux has-session -t api; tmux has-session -t web', {
+      fail: 'Exit code 1\nno server running on /private/tmp/tmux-501/default',
+    }),
+  )
+  await call($, sh("pgrep -f 'node server.js'; node server.js > /tmp/s.log 2>&1 & sleep 1; kill %1; sleep 1; pgrep -f 'node server.js'", { fail: 'Exit code 1' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh('tmux kill-session -t qa; tmux new-session -d -s qa; tmux has-session -t qa', { err: "can't find session: qa" }))
+  expect(await listed($)).toEqual(['qa'])
+})

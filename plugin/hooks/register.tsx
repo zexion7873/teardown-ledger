@@ -332,7 +332,10 @@ export const register: Register = (on, options) => {
         // A check clears what the same command made only when it comes after it: a twin started past the check lives.
         // A message the same tool could have printed before the thing was made is not about it.
         const tool = (p: Part | undefined) => words(p?.text ?? '')[0]?.replace(/^stat$/, 'ls')
-        const isOld = (r: Receipt, d: Draft) => parts.slice(0, d.part).some(q => tool(q) === tool(parts[r.part]))
+        // It printed none with its errors sent away, or as a tmux that only starts a session; and silence is no message at all.
+        const isMute = (q: Part) => /\s(?:2|&)>\s*\/dev\/null|>\s*\/dev\/null\s+2>&1/.test(q.text) || /^tmux\s+new(?:-session)?(?:\s|$)/.test(q.text)
+        const isOld = (r: Receipt, d: Draft) =>
+          !['pgrep', 'lsof'].includes(tool(parts[r.part]) ?? '') && parts.slice(0, d.part).some(q => tool(q) === tool(parts[r.part]) && !isMute(q))
         const made = drafts.filter(d => !found.some(r => r.part > d.part && r.clears(d) && !isOld(r, d)))
         return [
           ...kept,
