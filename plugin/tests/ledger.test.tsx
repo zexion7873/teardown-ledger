@@ -1220,3 +1220,17 @@ test('a temp folder is listed once however its path is printed again, and what l
   await call($, sh('d=$(mktemp -d /tmp/XXXXXX); echo $d', { out: '/tmp/a1B2c3' }))
   expect(await listed($)).toEqual(['/var/folders/zz/T/tmp.63gFJ7YtQy', '/tmp/qa.m1WZ9y', '/var/folders/zz/T/report.m9zbzKHdoc', '/tmp/a1B2c3'])
 })
+
+test('a comment is not read as a command: its & starts no job, its words settle nothing, and a check beside it still counts', async ($, on) => {
+  const sh = engine(on, [SEEDED[2]])
+  await call($, sh('# build & test\nnpm run build && npm test'))
+  await call($, sh("# don't block the shell\nnpm run dev > /tmp/dev.log 2>&1 &  # lint & types run later\necho $!", { out: '5101' }))
+  await call($, sh("[ -f /tmp/go ] &&\n# only when asked\npgrep -f 'npm run watch'", SILENT))
+  await call($, sh("pkill -f 'npm run watch' # verify later with: sleep 1; pgrep -f 'npm run watch'"))
+  expect(await listed($, 'check')).toEqual(["pgrep -f 'npm run watch'", 'ps -p 5101'])
+
+  await call($, sh("# it's dead by now\nkill 5101; sleep 1; ps -p 5101 # expect no row", { fail: `Exit code 1\n${PS}` }))
+  await call($, sh("pgrep -f 'npm run watch' # should print nothing", SILENT))
+  await call($, sh('curl -s http://localhost:3000/#top; echo "# not a comment & not a job"', { out: '# not a comment & not a job' }))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})
