@@ -49,12 +49,17 @@ network requests.
 | runs `mktemp -d` and prints the path it made | a temp folder |
 
 A process also keeps its pid when the command starts one job and echoes `$!`
-by itself: `echo $!`, or `PID=$!` and later `echo $PID`, in a subshell too. The
-pid is the first bare number printed when nothing before that echo prints (a
-job put in the background, `cd`, `sleep`, `kill`, a command whose output goes
-to a file), so a status code printed after it is not mistaken for it; behind a
-command that may print, a number counts only if it is the one bare number
-there is. `$!` sent to a file or printed inside a label keeps no pid, and `0`,
+on a line of its own: `echo $!`, or `PID=$!` and later `echo $PID`, in a
+subshell too. `echo $! | tee FILE`, `echo $! > FILE; cat FILE` and
+`PID=$(job & echo $!); echo $PID` print it the same way. The pid is the first
+bare number printed when nothing before that echo prints one (a job put in the
+background, `cd`, `sleep`, `kill`, a command whose output goes to a file, an
+`echo` of plain words), so a status code printed after it is not mistaken for
+it; behind a command that may print, a number counts only if it is the one
+bare number there is. No pid is kept where the echo puts none on a line of its
+own: sent to a file that is not printed back, captured by `$( )`, piped into
+anything but a `tee`, placed before the job, printed inside a label, or
+standing behind an `echo -n` or a `printf` with no closing line break. `0`,
 which zsh prints for a job started in a subshell that has closed, is no pid. A
 process keeps its port when the text names one (`--port N`, `PORT=N`,
 `localhost:N`, `http.server N`).
@@ -68,21 +73,27 @@ prints no row for. Started without `echo $!`, the same text is one entry
 however often it runs.
 
 A temp folder is listed once, however often its path is printed, and a path
-printed under it is something put inside, not a folder made.
+printed under it is something put inside, not a folder made. After
+`mktemp -d -t NAME` the folder is the printed path under a temp root that ends
+in `NAME.` and six or more letters and digits; `NAME.log` is a file.
 
 A session made on another tmux socket is not recorded: the check the ledger
 offers asks the default server, which never had it. Another socket is `-L` or
 `-S` before the tmux command, with other flags glued on or not (`-uL qa`), or
-a `TMUX_TMPDIR=` in the command.
+a `TMUX_TMPDIR=` anywhere in the command, an `export` on an earlier line
+included. A session started on the default server beside one on another socket
+is recorded.
 
 The command is read much as the shell reads it. A comment is left out, so the
 `&` in `# build & test` starts no job and a check named in one settles
 nothing. Lines joined by a backslash are one command. A heredoc's body is not
 read where its delimiter is a plain word, quoted or not (`<<EOF`, `<<'END-SH'`,
-`<<\EOF`): the `&` in `python3 - <<'EOF'` is Python's, and a `tmux new-session`
-or a `pgrep` written into a script has not run. Whatever a `sh <<EOF` body
-starts is missed for the same reason. A command zsh could not parse (`parse
-error near`, `unmatched`) ran nothing, and records and settles nothing.
+`<<\EOF`), inside a quoted `"$(cat <<'EOF' ... )"` as well: the `&` in
+`python3 - <<'EOF'` is Python's, and a `tmux new-session` or a `pgrep` written
+into a script has not run. Whatever a `sh <<EOF` body starts is missed for the
+same reason. A command zsh could not parse (`parse error near`, `unmatched`)
+ran nothing, and records and settles nothing; `parse error: condition
+expected` is a `[` complaining as it runs, and the rest of that command counts.
 
 ## What settles an entry
 
@@ -109,22 +120,43 @@ nothing), not after an `exit` or `return`, not piped, not redirected
 block the shell may skip or whose output it may keep: an `if`, a loop, a
 `case`, a `{` group, a function body, a `( )` or `$( )` group. A check that
 stands outside every block of its command counts, before the block or after
-it. An `|| echo gone` after one is fine; the check ran first.
+it, a block opened inside another included. An `|| echo gone` after one is
+fine; the check ran first. A command that holds a `case` with patterns written
+`stop)`, not `(stop)`, settles nothing by silence: the pattern's `)` cannot be
+told from a group's.
 
 Neither counts on a call that may not have reached it: one that never reached
-the shell, one zsh could not parse, one whose own tool was not found, or one
-that ended with exit code 126 or more (a tool that could not run, a shell that
-was killed). And neither counts after an `echo -n` or a `printf` with no
-closing line break: the label lands on the check's first line and hides a pid
-or a header behind it.
+the shell, one zsh could not parse, one zsh stopped partway (`no matches
+found`, `bad substitution`, `parameter not set`: any complaint of zsh's own
+but that one command could not be found or run), one whose own tool was not
+found, or one that ended with exit code 126 or more (a tool that could not
+run, a shell that was killed).
+
+Neither counts behind output that ends with no line break: the text lands on
+the check's first line and hides a pid or a header behind it. Where the
+command shows it (an `echo -n`, a `print -n`, a `printf` whose format does not
+end in `\n`), every later check of that command is void. Where it does not (a
+`curl` body, a file with no final line break), the exit status stands in: a
+`pgrep`, `lsof` or `tmux has-session` that ends a call that did not fail found
+what it looked for, and settles nothing. `lsof`'s header is looked for
+anywhere on a line, and a `pgrep` that printed pids settles nothing while
+another line ends in a number glued to text.
+
+A `pgrep` in the command that started the job counts only if it saw that job:
+the pid the command echoed must show a second time, in the `pgrep`'s own
+output. Where it does not, the pattern does not match the process, and its
+silence about anything else says nothing.
 
 `ps` answers by its header, a line of column names that holds `PID`, so it
-counts after `&&` as well; with the header switched off (`-o pid=`) it settles
-nothing. Where a command holds more `ps` than headers, one of them was
-skipped, and only a `ps` that must have run counts. A pid's row is a line that
-opens with the pid, or holds it under the header's `PID` column. The pid named
-inside another line, by a failed `kill`, is no row; a line that opens with it,
-such as an `echo` of the pid alone, reads as one, and the entry stays.
+counts after `&&` as well; with the header switched off (`-o pid=`), or with
+an `-o` list that has no `pid` column, it settles nothing. Where a command
+holds more `ps` than headers, one of them was skipped, and only a `ps` that
+must have run counts; a plain `ps -p` is counted against the plain header
+(`PID TTY TIME CMD`) alone, so a `ps aux | grep` beside it does not get in its
+way. A pid's row is a line that opens with the pid, or holds it under the
+header's `PID` column. The pid named inside another line, by a failed `kill`,
+is no row; a line that opens with it, such as an `echo` of the pid alone,
+reads as one, and the entry stays.
 
 A tmux message is taken only for what it names. No server counts when the line
 names the default socket (`no server running on .../default`, or `error
@@ -134,7 +166,9 @@ also talks to another socket settles no session: whose server answered cannot
 be told from the output. And a message the same tool could have printed before
 a thing was made does not drop it: after `tmux kill-session -t web; tmux
 new-session -d -s web; tmux has-session -t web`, the `can't find session` is
-the kill's, and `web` is listed.
+the kill's, and `web` is listed. An earlier one whose errors go to `/dev/null`
+printed nothing, and does not stand in the way. `tmux ls` finds a session's
+line behind text glued in front of it as well.
 
 ## Install
 
@@ -178,9 +212,9 @@ plugin.
 The ledger lives in Claude Code's per-plugin store on your machine, one list
 for every session. An entry holds the text it was recognised by, a pid or port
 when the command showed one, the working directory and the time. For a
-background job that text is its command with leading `VAR=value` assignments
-and redirections removed, so a secret passed as an argument is kept there until
-the entry settles or is dismissed.
+background job that text is its command with leading `VAR=value` assignments,
+a leading `then`, `do` or `else`, and redirections removed, so a secret passed
+as an argument is kept there until the entry settles or is dismissed.
 
 ## Limits
 
@@ -196,9 +230,21 @@ so an empty ledger does not prove a clean machine.
 - A background command that ends by itself stays until a check or a Dismiss
   clears it. A background task reported as completed is not a receipt: the
   shell of `server & echo $!` completes while the server lives.
+- The check offered for a process with no pid is `pgrep -f` of its text as
+  typed. A process whose command line differs from that text prints nothing
+  while it lives, and run by itself that silence settles the entry:
+  `python3 x.py` on macOS (it runs as `Python x.py`), `npm run x -- --flag`
+  (npm drops the `--`), a `$VAR` or a quoted argument, `npx x`, `env A=1 x`.
+  Echo `$!` when starting such a job: an entry with a pid is checked with
+  `ps -p`.
+- A background task is named by its first part, so `pkill -f old; npm run dev`
+  run as one is listed under the `pkill`. A `( )` or `{ }` group put in the
+  background is listed under an empty name, a loop under `done`; only Dismiss
+  clears those.
 - A dead process can stay listed where the output is ambiguous: a `ps` with
   no header, a pid echoed on a line of its own beside the `ps`, a check inside
-  a block. The next plain check, or Dismiss, clears it.
+  a block, behind a label, or in a command with a `case`. The next plain
+  check, or Dismiss, clears it.
 - Exercised on macOS only. A `pgrep` that counts the shell wrapping it never
   prints nothing; `ps -p` and `lsof` settle the entry there.
 

@@ -38,6 +38,9 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   `set(a) & set(b)` in a Python heredoc is recorded as a job. Its lines are
   then left out of what is read: without that a `tmux new-session` written
   into a script is recorded, and a `pgrep` written into one settles an entry.
+  Bodies are masked before quotes are: a quote in a body pairs with nothing,
+  and without that order the string of `-m "$(cat <<'EOF'` closes inside its
+  own body and the body's `&` starts a job.
 - **A process is its text and its pid.** A job started again under another pid
   is a second entry: folded into the first, the old pid shown gone settled the
   live one. Dead ones add up until checked, so one `ps` settles every pid it
@@ -48,11 +51,28 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   the pane shows.
 - **The pid is what the command's own `echo $!` printed.** Counting printed
   numbers took a status code for it, and `ps -p 200` settles a live server.
-  It is the first number only when nothing before the echo can print one.
+  It is the first number only when nothing before the echo can print one,
+  and it is taken only where that echo puts it on a line of its own. Captured,
+  piped on, placed before the job or glued to a label, the bare number printed
+  is another command's: without that, `printf 'pid: '; job & echo $!; curl -w
+  '%{http_code}\n'` gives the entry pid 200.
 - **A silent check counts by where it stands in its command.** Inside a block
   the shell may skip it or keep its output; outside every block it ran.
   Voiding every silent check of a command that holds a block anywhere lost: a
-  dead process behind a script-shaped command could not be settled by it.
+  dead process behind a script-shaped command could not be settled by it. A
+  `case` is the exception: its pattern's `)` unbalances the count, and such a
+  command settles nothing by silence. Telling that `)` from a group's needs a
+  case parser, which lost to keeping the entry until the next plain check.
+- **A silent check counts only on a call that reached it and kept its line.**
+  A complaint of zsh's own, other than that one command could not be found or
+  run, ended the call at that word; a check that ends a call that did not fail
+  found something, whatever the output looks like, because output with no
+  final line break (a `curl` body) hides the answer on its own line. Without
+  either, a server that is listening is settled by the output that shows it.
+- **A `pgrep` that did not see the job its own command started is blind.** The
+  pid echoed must show again in the `pgrep`'s output; the text typed is not
+  always the process's command line (`python3 x.py` runs as `Python x.py` on
+  macOS).
 - **A `ps` row is a line that opens with the pid, or holds it under a header
   of column names.** Taking any line that holds the pid lost: a failed `kill`
   names it, and the dead process stayed. Taking the `PID` column alone lost: an
@@ -63,8 +83,8 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   parse is left alone: each of those read as shell text has settled something
   alive or recorded a job that never started.
 - **tmux sockets are kept apart by not looking across them.** A session made
-  with `-L` or `-S` is not recorded, and a command that talks to another socket
-  gives no tmux receipt. No server counts only from a line that names the
+  with `-L` or `-S`, or anywhere in a command that sets `TMUX_TMPDIR=`, is not
+  recorded, and a command that talks to another socket gives no tmux receipt. No server counts only from a line that names the
   default socket and says it is not there. Tracking the socket per entry lost,
   for now: it changes the stored entry for a case the ledger can afford to
   miss.
@@ -86,8 +106,18 @@ Pinned by `plugin/tests/ledger.test.tsx`.
   text has a line `Exit code N` when the shell ran; a call that was refused or
   blocked errors without it, and its silence must not read as an empty check.
   A command zsh cannot parse has the line, and `(eval):N: parse error near` or
-  `unmatched`: nothing in it ran. An exit code of 126 or more means a tool
-  could not run or the shell was killed, so a check may not have been reached.
+  `unmatched`: nothing in it ran. `(eval):N: parse error: condition expected`
+  is `[` at run time, and the rest ran. An exit code of 126 or more means a
+  tool could not run or the shell was killed, so a check may not have been
+  reached.
+- **zsh ends the whole call on some complaints, with exit code 1.** `no matches
+  found` from a builtin or a `for` list, `bad substitution`, `X: parameter not
+  set`, `read-only variable`: nothing after that word ran, on that line or the
+  next. `command not found`, `no such file or directory` and `permission
+  denied` end only their own command. The `&` of a line that was cut short is
+  still in the text, and is recorded as a job that never started.
+- **The exit code is the last command's.** A call that did not fail ended on a
+  command that succeeded: a `pgrep` or `lsof` there found something.
 - **Nothing fires when a background task ends, and its end is not absence.**
   The shell of `server & echo $!` run as a background task completes with exit
   0 while the server lives.
