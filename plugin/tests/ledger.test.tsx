@@ -1454,3 +1454,9 @@ test('tmux: a command that sets TMUX_TMPDIR in a statement of its own starts its
   await call($, sh('export TMUX_TMPDIR=/tmp/qa-tmux; mkdir -p /tmp/qa-tmux; tmux new-session -d -s probe'))
   expect(await listed($)).toEqual(['/tmp/qa-tmux'])
 })
+
+test('tmux: a session started as the last word of a subshell is named without the paren that closes it', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('(cd /tmp && tmux new-session -d -s web)'))
+  expect(await listed($, 'check')).toEqual(["tmux has-session -t 'web'"])
+})

@@ -116,7 +116,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     const w = words(p.text)
     if (p.after === '&' && !isAwaited) job(p, part)
     if (w[0] === 'tmux' && !parts.some(q => ELSEWHERE.test(mask(q.text))) && (w.includes('new-session') || w.includes('new'))) {
-      const name = w.includes('-s') ? w[w.indexOf('-s') + 1] : undefined
+      const name = w.includes('-s') ? w[w.indexOf('-s') + 1]?.replace(/[)}]+$/, '') : undefined
       if (name !== undefined && !name.includes('$')) found.push({ kind: 'tmux', handle: name, part })
     }
     if (w[0] === 'mkdir') {
