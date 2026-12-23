@@ -112,6 +112,24 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   return [...jobs, ...found]
 }
 
+// A column that holds several words: with one before PID, the pid's cell cannot be told by counting.
+const WORDY = /^(?:STARTED|LSTART|COMMAND|CMD|ARGS)$/
+
+// A failed kill, an echo or a PPID column names the pid too: only the cell under PID is its row.
+const isRowed = (lines: readonly string[], pid: string) => {
+  let at = -1
+  let isLoose = false
+  return lines.some(l => {
+    const cells = l.split(/\s+/)
+    if (cells.includes('PID')) {
+      at = cells.indexOf('PID')
+      isLoose = cells.slice(0, at).some(c => WORDY.test(c))
+      return false
+    }
+    return at >= 0 && (isLoose ? cells.includes(pid) : cells[at] === pid)
+  })
+}
+
 const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] => {
   const has = (re: RegExp) => lines.some(l => re.test(l))
   const isFlat = !parts.some(p => BLOCK.test(p.text))
@@ -139,7 +157,7 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
     }
     if (w[0] === 'ps') {
       const pid = w.includes('-p') ? w[w.indexOf('-p') + 1] : undefined
-      if (pid === undefined || !/^\d+$/.test(pid) || !has(/\bPID\b/) || has(new RegExp(`(?:^|\\s)${pid}(?:\\s|$)`))) return []
+      if (pid === undefined || !/^\d+$/.test(pid) || !has(/\bPID\b/) || isRowed(lines, pid)) return []
       return [{ part, clears: x => x.pid === pid }]
     }
     if (w[0] === 'lsof') {

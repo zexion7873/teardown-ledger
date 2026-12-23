@@ -1014,3 +1014,17 @@ test('a failed call comes back as it was', async ($, on) => {
   const sh = engine(on, SEEDED)
   expect(await call($, sh("pgrep -f 'npm run watch'", { fail: 'Exit code 1' }))).toEqual({ result: 'Exit code 1', text: 'Exit code 1', isError: true })
 })
+
+const job = (pid: string) => ({ id: pid, at: 0, cwd: '/repo', kind: 'process', handle: `node ${pid}.js`, pid })
+
+test('ps -p looks for the pid under the PID column: a failed kill, an echo or another column naming it is no row', async ($, on) => {
+  const sh = engine(on, ['4242', '4243', '4244', '4245', '4246'].map(job))
+  await call($, sh('kill 4242; ps -p 4242', { fail: `Exit code 1\n(eval):kill:1: kill 4242 failed: no such process\n${PS}` }))
+  await call($, sh('echo "killing 4243"; kill 4243; sleep 1; ps -p 4243', { fail: `Exit code 1\nkilling 4243\n${PS}` }))
+  await call($, sh('ps -p 4244 || echo "process 4244 is gone"', { out: `${PS}\nprocess 4244 is gone` }))
+  await call($, sh('kill 4245; ps -p 4245; ps -axo pid,ppid,command | grep vite', { out: `${PS}\n 5000  4245 node vite` }))
+  expect(await listed($, 'check')).toEqual(['ps -p 4246'])
+
+  await call($, sh('ps -o lstart,pid -p 4246', { out: 'STARTED                        PID\nWed Dec 23 11:58:32 2026      4246' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 4246'])
+})
