@@ -1028,3 +1028,12 @@ test('ps -p looks for the pid under the PID column: a failed kill, an echo or an
   await call($, sh('ps -o lstart,pid -p 4246', { out: 'STARTED                        PID\nWed Dec 23 11:58:32 2026      4246' }))
   expect(await listed($, 'check')).toEqual(['ps -p 4246'])
 })
+
+test('jobs waited for inside a subshell or a brace group are not listed', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('(npm test & npm run lint & wait)'))
+  await call($, sh('(npm test & npm run lint & wait) && echo ok', { out: 'ok' }))
+  await call($, sh('time (npm run a & npm run b & wait)'))
+  await call($, sh('{ npm run a & npm run b & wait; }'))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+})

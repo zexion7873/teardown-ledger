@@ -77,7 +77,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     const port = PORT.exec(p.text)?.[1]
     jobs.push({ kind: 'process', handle: tidy(p.text), part, ...(port !== undefined && { port }) })
   }
-  const isAwaited = parts.some(p => /^wait(?:\s|$)/.test(p.text))
+  const isAwaited = parts.some(p => /^wait(?![\w-])/.test(p.text))
 
   parts.forEach((p, part) => {
     const w = words(p.text)
