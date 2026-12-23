@@ -17,6 +17,7 @@ const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g
 const PORT = /(?:--port[=\s]|\bPORT=|localhost:|127\.0\.0\.1:|0\.0\.0\.0:|http\.server\s)(\d{2,5})\b/
 const TMP = /^(?:\/private)?\/tmp\/[^$*?`]+$/
 const GONE = /can't find session|no server running|error connecting to/
+const NO_SERVER = /no server running|error connecting to/
 // The path a message names, whole: `/tmp/qa-run` missing says nothing of `/tmp` or `/tmp/qa`.
 const NO_FILE = /^(?:ls|stat): (?:cannot \w+ )?['‘]?(.+?)['’]?: (?:stat: )?No such file or directory$/
 const LSOF = /^(?:-[nPt]+|-[nPt]*i(?:(?:tcp|udp)?:\d+)?|(?:tcp|udp)?:\d+|-stcp:listen)$/i
@@ -129,8 +130,9 @@ const receipts = (parts: readonly Part[], lines: readonly string[]): Receipt[] =
       if (port === undefined || !isRead || !isSure || has(/^COMMAND\b|^\d+$|lsof:/)) return []
       return [{ part, clears: x => x.port === port }]
     }
-    if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t' && has(GONE)) {
+    if (w[0] === 'tmux' && (w[1] === 'has-session' || w[1] === 'has') && w[2] === '-t') {
       const name = w[3]?.replace(/^=|:$/g, '')
+      if (!has(NO_SERVER) && !lines.includes(`can't find session: ${name}`)) return []
       return [{ part, clears: x => x.kind === 'tmux' && x.handle === name }]
     }
     if (w[0] === 'tmux' && w.length === 2 && (w[1] === 'ls' || w[1] === 'list-sessions')) {

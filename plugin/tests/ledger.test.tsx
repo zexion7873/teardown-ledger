@@ -832,3 +832,11 @@ test('a ps row that opens with another column still shows its pid alive', async 
   await call($, sh('ps -f -p 4242', { fail: `Exit code 1\n${header}` }))
   expect(await listed($)).toEqual(['Nothing unsettled.'])
 })
+
+const session = (handle: string) => ({ id: handle, at: 0, cwd: '/repo', kind: 'tmux', handle })
+
+test('a session reported gone settles that session, not another the same command asked about', async ($, on) => {
+  const sh = engine(on, [session('a'), session('b')])
+  await call($, sh('tmux has-session -t a; tmux has-session -t b', { err: "can't find session: a" }))
+  expect(await listed($)).toEqual(['b'])
+})
