@@ -1099,3 +1099,11 @@ test('a heredoc opened with a backslashed or hyphenated word has its body left u
   await call($, sh("cat > c.sh <<'END-SH'\npgrep -f 'npm run watch'\nnode x.js &\nEND-SH"))
   expect(await listed($)).toEqual(['npm run watch'])
 })
+
+test('mktemp -d -t takes a quoted name, and only a path under a temp root', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('d=$(mktemp -d -t "tfqa"); echo "$d"', { out: '/var/folders/zz/T/tfqa.16umppXoXe' }))
+  await call($, sh("d=$(mktemp -d -t 'trqa'); echo $d", { out: '/private/var/folders/zz/T/trqa.zerYJmHOvF' }))
+  await call($, sh('d=$(mktemp -d -t app); cp x "$d"; ls /repo/app.json', { out: '/repo/app.json' }))
+  expect(await listed($)).toEqual(['/var/folders/zz/T/tfqa.16umppXoXe', '/private/var/folders/zz/T/trqa.zerYJmHOvF'])
+})

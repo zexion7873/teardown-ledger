@@ -91,10 +91,11 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
     }
     if (/\bmktemp\b.*\s-\w*d\w*\b/.test(p.text)) {
       const prefix = /(\/\S*?)X{3,}/.exec(p.text)?.[1]
-      // `-t NAME`: macOS makes NAME.random, GNU fills the X's NAME ends in; both under the temp root.
-      const [, stem, filled] = /\s-\w*t\s+([\w.-]+?)(X{3,})?(?![\w.-])/.exec(p.text) ?? []
-      const named = stem === undefined ? /\/tmp\.\w+$/ : new RegExp(`/${stem.replace(/\./g, '\\.')}${filled === undefined ? '\\.' : ''}[\\w.]+$`)
-      const isMade = (l: string) => (prefix === undefined ? named.test(l) : bare(l).startsWith(bare(prefix)))
+      // `-t NAME`: macOS makes NAME.random, GNU fills the X's NAME ends in; both under a temp root, where a project's NAME.json is not.
+      const [, stem, filled] = /\s-\w*t\s+["']?([\w.-]+?)(X{3,})?(?![\w.-])/.exec(p.text) ?? []
+      const root = '^/(?:tmp|var/tmp|var/folders)/(?:.*/)?'
+      const named = stem === undefined ? /\/tmp\.\w+$/ : new RegExp(`${root}${stem.replace(/\./g, '\\.')}${filled === undefined ? '\\.' : ''}[\\w.]+$`)
+      const isMade = (l: string) => (prefix === undefined ? named.test(bare(l)) : bare(l).startsWith(bare(prefix)))
       for (const l of lines) if (/^\/\S+$/.test(l) && isMade(l)) found.push({ kind: 'dir', handle: l, part })
     }
   })
