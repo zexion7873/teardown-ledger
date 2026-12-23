@@ -1390,3 +1390,19 @@ test('a pgrep that does not print the job its own command just started and echoe
   await call($, sh('python3 worker.py & echo $!; sleep 1; pgrep -f "python3 worker.py"', { fail: 'Exit code 1\n16918' }))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'python3 worker\\.py'", 'ps -p 16918'])
 })
+
+test('a line of plain words, or a kill fed by a pipe, prints no number before the job: the echoed pid is still the first', async ($, on) => {
+  const sh = engine(on)
+  await call(
+    $,
+    sh('echo "Starting dev server..."; npm run dev > /tmp/dev.log 2>&1 & echo $!; sleep 3; curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:5173', {
+      out: 'Starting dev server...\n51234\n200',
+    }),
+  )
+  await call(
+    $,
+    sh('lsof -ti:3000 | xargs kill -9 2>/dev/null; node api.js > /tmp/api.log 2>&1 & echo $!; sleep 3; curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:3000', { out: '51300\n200' }),
+  )
+  await call($, sh('echo "4000"; node worker.js > /tmp/w.log 2>&1 & echo $!; sleep 1; curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:4000', { out: '4000\n51400\n200' }))
+  expect(await listed($, 'check')).toEqual(['ps -p 51234', 'ps -p 51300', "pgrep -f 'node worker\\.js'"])
+})

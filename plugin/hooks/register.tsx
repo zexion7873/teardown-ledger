@@ -83,7 +83,9 @@ const SET = String.raw`\w+=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*`
 const LEAD = new RegExp(`^(?:(?:${SET}|nohup|exec|setsid)\\s+)+`)
 const SETUP = new RegExp(`^(?:(?:cd|export|source|set|\\.)\\s|${SET}$)`)
 // Prints no number of its own: nothing at all, or only into a file.
-const QUIET = /^(?:sleep|disown|kill|pkill|rm|mkdir|touch|true|:)(?:\s|$)|\s(?:1?>>?|&>)\s*[^&\s]/
+const QUIET = /^(?:sleep|disown|(?:xargs\s+)?kill|pkill|rm|mkdir|touch|true|:)(?:\s|$)|\s(?:1?>>?|&>)\s*[^&\s]/
+// One line of plain words: text with a letter or a sign in it, and nothing the shell fills in.
+const WORDS = /^echo\s+(?!-)[^$`\\\n]*[^\s\d$`\\'"][^$`\\\n]*$/
 
 const words = (text: string) => (text.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'))
 
@@ -141,7 +143,7 @@ const spawned = (command: string, parts: readonly Part[], isBackground: boolean,
   const echo = parts.findIndex(p => new RegExp(`^echo\\s+"?\\$\\{?(?:!|${held})\\}?"?\\)?$`).test(p.text))
   const numbers = lines.filter(l => /^\d+$/.test(l))
   // It is printed first when nothing before the echo prints; past that, only a number that stands alone can be told.
-  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || SETUP.test(p.text) || QUIET.test(mask(p.text)))
+  const isFirst = parts.slice(0, Math.max(echo, 0)).every(p => p.after === '&' || p.after === '|' || SETUP.test(p.text) || QUIET.test(mask(p.text)) || WORDS.test(p.text))
   const pid = echo >= 0 && (isFirst || new Set(numbers).size === 1) ? numbers[0] : undefined
   const [only] = jobs
   // zsh prints 0 for `$!` when the job was started inside a subshell that has closed.
