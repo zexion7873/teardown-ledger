@@ -1500,3 +1500,9 @@ test('the pid is kept where a tee prints it on, and where the variable a capture
   await call($, sh('PID=$(nohup npm run watch > /tmp/w.log 2>&1 & echo $!); echo $PID', { out: '5151' }))
   expect(await listed($, 'check')).toEqual(['ps -p 5101', 'ps -p 5151'])
 })
+
+test('tmux: a session on the default server is recorded beside one the same command starts on another socket', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('tmux -L qa new -d -s a; tmux new -d -s b'))
+  expect(await listed($)).toEqual(['b'])
+})
