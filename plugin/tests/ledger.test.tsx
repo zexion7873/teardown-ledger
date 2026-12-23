@@ -921,3 +921,13 @@ test('with two bare numbers printed, neither is taken for the pid', async ($, on
   await call($, sh('wc -l < a.txt; npm run watch & echo $!', { out: '      12\n4242' }))
   expect(await listed($, 'check')).toEqual(["pgrep -f 'npm run watch'"])
 })
+
+test('only the shell’s own wait, bare or with a job, means the jobs were waited for', async ($, on) => {
+  const sh = engine(on)
+  await call($, sh('npm test & wait $!'))
+  await call($, sh('npm run lint &\nwait'))
+  expect(await listed($)).toEqual(['Nothing unsettled.'])
+
+  await call($, sh('npm run watch & wait-on http://localhost:3000'))
+  expect(await listed($)).toEqual(['npm run watch'])
+})
